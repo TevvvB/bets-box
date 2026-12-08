@@ -1,5 +1,7 @@
+import Link from "next/link";
 import { Suspense } from "react";
 import { LoginForm } from "@/components/login-form";
+import { isDevAuthEnabled } from "@/lib/env";
 
 export const metadata = { title: "You're invited" };
 
@@ -16,14 +18,34 @@ export default function InvitePage({ params }: { params: Promise<{ code: string 
       </div>
       <section className="rounded-3xl border border-line bg-paper-2 p-6">
         <Suspense fallback={<p className="text-sm text-muted">Loading the invite…</p>}>
-          <InviteForm params={params} />
+          <InviteBody params={params} />
         </Suspense>
       </section>
     </main>
   );
 }
 
+async function InviteBody({ params }: { params: Promise<{ code: string }> }) {
+  return (
+    <>
+      <InviteForm params={params} />
+      {isDevAuthEnabled() ? <DevInvite params={params} /> : null}
+    </>
+  );
+}
+
 async function InviteForm({ params }: { params: Promise<{ code: string }> }) {
   const { code } = await params;
   return <LoginForm inviteCode={code} />;
+}
+
+async function DevInvite({ params }: { params: Promise<{ code: string }> }) {
+  const { code } = await params;
+  return (
+    <p className="mt-4 text-sm">
+      <Link href={`/dev-login?code=${encodeURIComponent(code)}`} className="font-semibold text-no underline">
+        Join with local dev sign-in
+      </Link>
+    </p>
+  );
 }

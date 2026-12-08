@@ -6,6 +6,11 @@ export function isDatabaseConfigured(): boolean {
   return Boolean(process.env.DATABASE_URL);
 }
 
+/** Local demo sign-in. Production builds never enable it. */
+export function isDevAuthEnabled(): boolean {
+  return process.env.NODE_ENV !== "production";
+}
+
 export function bootstrapAdminEmails(): string[] {
   return (process.env.BOOTSTRAP_ADMIN_EMAILS ?? "")
     .split(",")

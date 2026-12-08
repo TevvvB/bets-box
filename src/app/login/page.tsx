@@ -1,5 +1,7 @@
+import Link from "next/link";
 import { Suspense } from "react";
 import { LoginForm } from "@/components/login-form";
+import { isDevAuthEnabled } from "@/lib/env";
 
 export const metadata = { title: "Sign in" };
 
@@ -22,6 +24,12 @@ export default function LoginPage({
         <Suspense fallback={<LoginForm />}>
           <LoginWithNotice searchParams={searchParams} />
         </Suspense>
+        {isDevAuthEnabled() ? (
+          <p className="mt-4 text-sm">
+            <Link href="/dev-login" className="font-semibold text-no underline">Local dev sign-in</Link>
+            {" "}skips email. It is not available in production.
+          </p>
+        ) : null}
       </section>
     </main>
   );

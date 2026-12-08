@@ -444,6 +444,26 @@ These are the eighteen cases in `tests/`. They cover the pure rules. M1 implemen
 - Playoff week is stored and unused while the default is false.
 - Futures: the stake debit uses the season active at stake time. The payout uses the season that contains resolution.
 
+## Record, reactions, and categories
+
+The PRD names these and does not define them. The app uses these readings:
+
+- **Best call:** among settled Yes/No bets the person staked on the winning side, the one with the largest profit. Profit is the payout credit minus the stake that already left the bankroll.
+- **Worst beat:** among settled Yes/No bets they got wrong, the one where they lost the largest stake.
+- **Record:** wins, losses, and voids on settled bets they staked. A void is a void result. A win is their side matching Yes or No.
+- **Head-to-head:** settled Yes/No bets where the two people staked opposite sides. Wins and losses are from the profile person's point of view. Net is the sum of their profit on those bets.
+- **Judge record:** rulings they wrote. A ruling is overturned only when the market's settled outcome differs from that ruling. A judge ruling settles the bet immediately, so overturned stays zero unless a later path changes the outcome.
+- **Reactions:** 👍, 🔥, and 😬. They are append-only `market_events` of type `reacted`. The latest reaction per person counts. They are not votes.
+- **Categories:** optional free text, at most 40 characters.
+
+Local dev sign-in exists only when `NODE_ENV` is not `production`. It is a cookie for this machine so the league can be used without hosted magic-link email. Production returns 404 for `/dev-login`.
+
+The bet page refreshes every 4 seconds. That is the live update when no Supabase realtime project is configured.
+
+The season race plots each bankroll at the season start and at the end of each week. The week in progress uses the ledger as of now, so the line is visible before the first Monday. Later weeks stay empty until they start.
+
+Browser push: `public/sw.js` shows a notification when a push message arrives. This repo does not ship VAPID keys, so nothing is sent to a push service. Judge invites and settlements write in-app alerts. The alerts page can ask this device for notification permission and show the latest alert locally.
+
 ## Open questions
 
 The PRD does not say:
@@ -454,8 +474,8 @@ The PRD does not say:
 - How to split a rounding leftover when two winners have the same stake. Spec uses the earliest stake, then user id.
 - Whether a raise under 10 is allowed if the position is already at least 10. Spec says every row is at least 10.
 - Whether the hero card's "300 pt cap" is a different rule. It matches 25% of a 1,200 net worth, so the rules table wins.
-- What "best call", "worst beat", and head-to-head mean exactly.
-- Reactions are mentioned and have no table.
+- What "best call", "worst beat", and head-to-head mean exactly. Resolved below.
+- Reactions are mentioned and have no table. Resolved below.
 - Whether categories are free text.
 - Whether more than one season can be active. Spec allows it; the cron grants each season that contains `now`.
 - What to do with a payout if no season contains the resolution instant.

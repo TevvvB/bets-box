@@ -3,10 +3,10 @@
 import "server-only";
 import { cookies, headers } from "next/headers";
 import { z } from "zod";
-import { isSupabaseConfigured, siteOrigin } from "@/lib/env";
+import { isDevAuthEnabled, isSupabaseConfigured, siteOrigin } from "@/lib/env";
 import { cleanDisplayName } from "@/lib/names";
 import { createClient } from "@/lib/supabase/server";
-import { INVITE_COOKIE, NAME_COOKIE } from "@/server/session";
+import { DEV_USER_COOKIE, INVITE_COOKIE, NAME_COOKIE } from "@/server/session";
 
 export type AuthFormState = {
   error?: string;
@@ -52,6 +52,8 @@ export async function requestMagicLink(
 }
 
 export async function signOut(): Promise<void> {
+  const cookieStore = await cookies();
+  if (isDevAuthEnabled()) cookieStore.delete(DEV_USER_COOKIE);
   if (!isSupabaseConfigured()) return;
   const supabase = await createClient();
   await supabase.auth.signOut();

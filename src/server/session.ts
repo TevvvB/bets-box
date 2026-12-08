@@ -1,17 +1,19 @@
 import { createHash, randomBytes } from "node:crypto";
-import { and, eq, sql } from "drizzle-orm";
+import { and, eq, gt, isNull, lt, or, sql } from "drizzle-orm";
+import { cookies } from "next/headers";
 import { activeSeason } from "@/domain/time";
 import type { DbTx } from "@/db/client";
 import { withTransaction } from "@/db/client";
 import { getDb } from "@/db/client";
 import { bankrolls, invites, members, seasons, users } from "@/db/schema";
-import { bootstrapAdminEmails, isDatabaseConfigured, isSupabaseConfigured } from "@/lib/env";
+import { bootstrapAdminEmails, isDatabaseConfigured, isDevAuthEnabled, isSupabaseConfigured } from "@/lib/env";
 import { cleanDisplayName } from "@/lib/names";
 import { createClient } from "@/lib/supabase/server";
 import { postDueGrants } from "@/server/grants";
 
 export const INVITE_COOKIE = "bb_invite";
 export const NAME_COOKIE = "bb_display_name";
+export const DEV_USER_COOKIE = "bb_dev_user";
 
 const INVITE_DAYS = 30;
 
@@ -34,7 +36,55 @@ export function newInviteCode(): string {
   return randomBytes(18).toString("base64url");
 }
 
+export async function loadViewerById(userId: string): Promise<Viewer | null> {
+  try {
+    const db = getDb();
+    const [profile] = await db
+      .select({
+        email: users.email,
+        displayName: users.displayName,
+        role: members.role,
+      })
+      .from(users)
+      .leftJoin(members, eq(members.userId, users.id))
+      .where(eq(users.id, userId))
+      .limit(1);
+    if (!profile) return null;
+    const seasonRows = await db.select().from(seasons);
+    const current = activeSeason(seasonRows, new Date());
+    let bankroll: number | null = null;
+    if (current && profile.role) {
+      const [balance] = await db
+        .select({ bankroll: bankrolls.bankroll })
+        .from(bankrolls)
+        .where(and(eq(bankrolls.userId, userId), eq(bankrolls.seasonId, current.id)))
+        .limit(1);
+      bankroll = balance?.bankroll ?? 0;
+    }
+    return {
+      id: userId,
+      email: profile.email,
+      displayName: profile.displayName,
+      role: profile.role ?? null,
+      bankroll,
+      seasonName: current?.name ?? null,
+      databaseConfigured: true,
+      schemaReady: true,
+    };
+  } catch {
+    return null;
+  }
+}
+
 export async function getViewer(): Promise<Viewer | null> {
+  const cookieStore = await cookies();
+  if (isDevAuthEnabled() && isDatabaseConfigured()) {
+    const devId = cookieStore.get(DEV_USER_COOKIE)?.value;
+    if (devId) {
+      const devViewer = await loadViewerById(devId);
+      if (devViewer) return devViewer;
+    }
+  }
   if (!isSupabaseConfigured()) return null;
   try {
     const supabase = await createClient();
@@ -163,9 +213,11 @@ async function consumeInvite(tx: DbTx, code: string, now: Date): Promise<boolean
     .update(invites)
     .set({ useCount: sql`${invites.useCount} + 1` })
     .where(
-      sql`${invites.id} = ${invite.id}
-        and (${invites.maxUses} is null or ${invites.useCount} < ${invites.maxUses})
-        and (${invites.expiresAt} is null or ${invites.expiresAt} > ${now})`,
+      and(
+        eq(invites.id, invite.id),
+        or(isNull(invites.maxUses), lt(invites.useCount, invites.maxUses)),
+        or(isNull(invites.expiresAt), gt(invites.expiresAt, now)),
+      ),
     )
     .returning({ id: invites.id });
   return consumed.length > 0;
