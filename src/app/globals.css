@@ -1,0 +1,96 @@
+@import "tailwindcss";
+
+:root {
+  --paper: #f3ecdf;
+  --paper-2: #fffaf3;
+  --ink: #1a1714;
+  --muted: #4e453c;
+  --line: #e4d5c3;
+  --yes: #1f4bff;
+  --no: #ef5b4c;
+  --pine: #1f7a4d;
+}
+
+@theme inline {
+  --color-paper: var(--paper);
+  --color-paper-2: var(--paper-2);
+  --color-ink: var(--ink);
+  --color-muted: var(--muted);
+  --color-line: var(--line);
+  --color-yes: var(--yes);
+  --color-no: var(--no);
+  --color-pine: var(--pine);
+  --font-sans: var(--font-geist-sans);
+  --font-mono: var(--font-geist-mono);
+}
+
+body {
+  font-family: var(--font-sans), sans-serif;
+  background:
+    radial-gradient(1000px 420px at 0% -10%, rgba(31, 75, 255, 0.08), transparent 55%),
+    radial-gradient(800px 380px at 100% 0%, rgba(239, 91, 76, 0.1), transparent 50%),
+    var(--paper);
+  color: var(--ink);
+}
+
+::selection {
+  background: #1f4bff;
+  color: #fffaf3;
+}
+
+.field {
+  display: flex;
+  flex-direction: column;
+  gap: 0.35rem;
+  font-size: 0.875rem;
+  font-weight: 600;
+}
+
+.field input,
+.field textarea {
+  width: 100%;
+  border-radius: 0.85rem;
+  border: 1px solid var(--line);
+  background: var(--paper-2);
+  padding: 0.7rem 0.85rem;
+  font-weight: 450;
+  color: var(--ink);
+}
+
+.field input:focus-visible,
+.field textarea:focus-visible,
+.button:focus-visible,
+.link:focus-visible {
+  outline: 2px solid var(--yes);
+  outline-offset: 2px;
+}
+
+.button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 999px;
+  background: var(--ink);
+  color: var(--paper);
+  padding: 0.65rem 1.1rem;
+  font-size: 0.875rem;
+  font-weight: 600;
+}
+
+.button:hover {
+  background: #2a241e;
+}
+
+.button:disabled {
+  opacity: 0.6;
+}
+
+.button-quiet {
+  background: transparent;
+  color: var(--ink);
+  border: 1px solid var(--line);
+}
+
+.button-quiet:hover {
+  background: var(--paper-2);
+}

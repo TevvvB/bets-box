@@ -1,0 +1,38 @@
+"use client";
+
+import Link from "next/link";
+import { useSearchParams } from "next/navigation";
+
+const TABS = [
+  { id: "closing", label: "Closing soon", href: "/" },
+  { id: "hot", label: "Hot", href: "/?tab=hot" },
+  { id: "new", label: "New", href: "/?tab=new" },
+  { id: "taker", label: "Needs a taker", href: "/?tab=taker" },
+  { id: "judge", label: "Needs a judge", href: "/?tab=judge" },
+];
+
+export function FeedTabs() {
+  const params = useSearchParams();
+  const current = params.get("tab") ?? "closing";
+  const selected = TABS.some((tab) => tab.id === current) ? current : "closing";
+
+  return (
+    <nav aria-label="Feed" className="flex gap-2 overflow-x-auto pb-1">
+      {TABS.map((tab) => {
+        const active = tab.id === selected;
+        return (
+          <Link
+            key={tab.id}
+            href={tab.href}
+            aria-current={active ? "page" : undefined}
+            className={`link shrink-0 rounded-full px-3 py-1.5 text-sm font-medium ${
+              active ? "bg-ink text-paper" : "bg-paper-2 text-muted"
+            }`}
+          >
+            {tab.label}
+          </Link>
+        );
+      })}
+    </nav>
+  );
+}
