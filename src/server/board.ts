@@ -1,6 +1,7 @@
 import "server-only";
 import { asc, desc, eq } from "drizzle-orm";
 import type { Outcome, Side } from "@/domain/payout";
+import { oneRowPerId } from "@/domain/rows";
 import { bestCall, headToHead, recordLine, worstBeat, type UserBetResult } from "@/domain/profile-stats";
 import type { MarketStatus } from "@/domain/step";
 import { stakingClosesAt } from "@/domain/step";
@@ -82,7 +83,7 @@ export async function loadFeed(tab: string): Promise<FeedCard[]> {
     .from(stakes)
     .innerJoin(users, eq(users.id, stakes.userId));
 
-  const cards: FeedCard[] = rows.map((row) => {
+  const cards: FeedCard[] = oneRowPerId(rows).map((row) => {
     const mine = stakeRows.filter((stake) => stake.marketId === row.id);
     const byUser = new Map<string, { id: string; name: string; side: Side; amount: number; at: Date }>();
     for (const stake of mine) {
@@ -312,10 +313,12 @@ export async function loadSeasonBoard() {
   const season =
     seasonRows.find((row) => now >= row.startsAt && now < row.endsAt) ?? seasonRows[0] ?? null;
   if (!season) return null;
-  const memberRows = await db
-    .select({ id: users.id, name: users.displayName, email: users.email, joinedAt: members.joinedAt })
-    .from(members)
-    .innerJoin(users, eq(users.id, members.userId));
+  const memberRows = oneRowPerId(
+    await db
+      .select({ id: users.id, name: users.displayName, email: users.email, joinedAt: members.joinedAt })
+      .from(members)
+      .innerJoin(users, eq(users.id, members.userId)),
+  );
   const ledger = await db
     .select()
     .from(ledgerEntries)

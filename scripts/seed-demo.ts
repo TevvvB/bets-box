@@ -17,6 +17,25 @@ const hour = 60 * 60 * 1000;
 const day = 24 * hour;
 const now = new Date();
 
+await sql`
+  truncate table
+    public.notifications,
+    public.comments,
+    public.votes,
+    public.rulings,
+    public.claims,
+    public.judge_volunteers,
+    public.market_events,
+    public.stakes,
+    public.ledger_entries,
+    public.markets,
+    public.invites,
+    public.seasons,
+    public.members,
+    public.users
+  restart identity cascade`;
+await sql`delete from auth.users`;
+
 const people = [
   { id: "00000000-0000-4000-8000-000000000001", email: "ada@example.com", name: "Ada", role: "admin" },
   { id: "00000000-0000-4000-8000-000000000002", email: "sam@example.com", name: "Sam", role: "member" },

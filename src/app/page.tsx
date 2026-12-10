@@ -12,7 +12,7 @@ export default function FeedPage({
   searchParams: Promise<{ notice?: string; tab?: string }>;
 }) {
   return (
-    <main id="feed" className="mx-auto flex w-full max-w-5xl flex-col gap-6 px-4 py-8">
+    <main id="feed" className="mx-auto flex w-full min-w-0 max-w-5xl flex-col gap-6 overflow-x-hidden px-4 py-8">
       <div className="flex flex-wrap items-end justify-between gap-3">
         <div>
           <p className="font-mono text-xs uppercase tracking-[0.18em] text-muted">The board</p>

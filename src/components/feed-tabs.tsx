@@ -17,7 +17,10 @@ export function FeedTabs() {
   const selected = TABS.some((tab) => tab.id === current) ? current : "closing";
 
   return (
-    <nav aria-label="Feed" className="flex gap-2 overflow-x-auto pb-1">
+    <nav
+      aria-label="Feed"
+      className="flex w-full min-w-0 max-w-full snap-x snap-mandatory gap-2 overflow-x-auto overscroll-x-contain pb-1"
+    >
       {TABS.map((tab) => {
         const active = tab.id === selected;
         return (
@@ -25,7 +28,7 @@ export function FeedTabs() {
             key={tab.id}
             href={tab.href}
             aria-current={active ? "page" : undefined}
-            className={`link shrink-0 rounded-full px-3 py-1.5 text-sm font-medium ${
+            className={`link shrink-0 snap-start rounded-full px-3 py-1.5 text-sm font-medium ${
               active ? "bg-ink text-paper" : "bg-paper-2 text-muted"
             }`}
           >

@@ -22,6 +22,7 @@ import {
   rulings,
   seasons,
   stakes,
+  users,
   votes,
 } from "@/db/schema";
 import { cleanDisplayName } from "@/lib/names";
@@ -510,11 +511,21 @@ export async function devJoin(inviteCode: string, email: string, displayName: st
   const { getDb } = await import("@/db/client");
   const { finalizeSignIn, DEV_USER_COOKIE } = await import("@/server/session");
   const { cookies } = await import("next/headers");
-  const id = randomUUID();
+  const normalized = parsed.data.toLowerCase();
   const db = getDb();
-  await db.execute(sql`insert into auth.users (id, email) values (${id}, ${parsed.data}) on conflict (id) do nothing`);
-  const result = await finalizeSignIn({ id, email: parsed.data }, { inviteCode: inviteCode.trim(), displayName: name });
-  if (result.invite !== "joined") return { error: "That invite isn't valid." };
+  const [existing] = await db
+    .select({ id: users.id })
+    .from(users)
+    .where(sql`lower(${users.email}) = ${normalized}`)
+    .limit(1);
+  const id = existing?.id ?? randomUUID();
+  if (!existing) {
+    await db.execute(sql`insert into auth.users (id, email) values (${id}, ${normalized}) on conflict (id) do nothing`);
+  }
+  const result = await finalizeSignIn({ id, email: normalized }, { inviteCode: inviteCode.trim(), displayName: name });
+  if (result.invite === "invalid" || (!existing && result.invite !== "joined")) {
+    return { error: "That invite isn't valid." };
+  }
   (await cookies()).set(DEV_USER_COOKIE, id, { httpOnly: true, sameSite: "lax", path: "/", secure: false });
   refresh();
   return { id, message: `Joined as ${name}.` };
