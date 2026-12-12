@@ -472,7 +472,6 @@ export async function markNotificationsRead(): Promise<void> {
     .update(notifications)
     .set({ readAt: new Date() })
     .where(and(eq(notifications.userId, gate.viewer.id), sql`${notifications.readAt} is null`));
-  revalidatePath("/");
 }
 
 function stakeMessage(reason: string, cap: number): string {

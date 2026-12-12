@@ -69,7 +69,7 @@ async function BetDetail({ params }: { params: Promise<{ id: string }> }) {
         </div>
         <PoolBar yes={yes} no={no} tall />
         <p className="mt-2 text-sm text-muted">
-          Pool {yes + no} pts · {bet.stakerCount} stakers.
+          Pool {yes + no} pts · {bet.stakerCount} {bet.stakerCount === 1 ? "staker" : "stakers"}.
           {bet.revealed ? " Stakes are public." : " Names and amounts stay hidden until it settles."}
         </p>
       </section>

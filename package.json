@@ -8,6 +8,7 @@
     "start": "next start",
     "lint": "eslint",
     "test": "vitest run",
+    "test:e2e": "playwright test",
     "test:watch": "vitest",
     "db:migrate": "node scripts/migrate.mjs",
     "allowance": "tsx scripts/allowance.ts"
@@ -32,6 +33,7 @@
     "zod": "^4.6.7"
   },
   "devDependencies": {
+    "@playwright/test": "^1.57.0",
     "@tailwindcss/turbopack": "4.3.3",
     "@types/d3-force": "^3.0.10",
     "@types/node": "^22.20.7",

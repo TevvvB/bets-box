@@ -6,9 +6,9 @@ export function isDatabaseConfigured(): boolean {
   return Boolean(process.env.DATABASE_URL);
 }
 
-/** Local demo sign-in. Production builds never enable it. */
+/** Local demo sign-in. The hosted site does not set ALLOW_DEV_LOGIN, so /dev-login stays a 404 there. */
 export function isDevAuthEnabled(): boolean {
-  return process.env.NODE_ENV !== "production";
+  return process.env.NODE_ENV !== "production" || process.env.ALLOW_DEV_LOGIN === "1";
 }
 
 export function bootstrapAdminEmails(): string[] {
