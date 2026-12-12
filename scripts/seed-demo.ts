@@ -1,5 +1,6 @@
 import { createHash, randomUUID } from "node:crypto";
 import postgres from "postgres";
+import { periodFor } from "../src/domain/period";
 import { loadLocalEnv } from "./load-env.mjs";
 
 loadLocalEnv();
@@ -112,13 +113,14 @@ async function market(input: {
 }) {
   const found = await sql`select 1 from public.markets where id = ${input.id}`;
   if (found.length > 0) return;
+  const category = periodFor(new Date(now.getTime() - 3 * day), input.resolve);
   await sql`
     insert into public.markets (
       id, season_id, proposer_id, question, category, proposer_side,
       entry_closes_at, resolves_at, status, needs_judge, judge_user_id, judge_status,
       ruling_mode, vote_opens_at, vote_closes_at, settled_outcome, created_at
     ) values (
-      ${input.id}, ${season}, ${input.proposer}, ${input.question}, ${input.category}, ${input.side},
+      ${input.id}, ${season}, ${input.proposer}, ${input.question}, ${category}, ${input.side},
       ${input.entry}, ${input.resolve}, ${input.status}, ${input.needsJudge ?? false},
       ${input.judge ?? null}, ${input.judgeStatus ?? "none"}, ${input.rulingMode ?? null},
       ${input.voteOpens ?? null}, ${input.voteCloses ?? null}, ${input.outcome ?? null},

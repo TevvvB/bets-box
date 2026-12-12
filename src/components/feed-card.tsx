@@ -13,6 +13,9 @@ export type FeedCard = {
   yesPool: number;
   noPool: number;
   stakers: { id: string; name: string; side: Side; amount: number }[];
+  stakerCount: number;
+  youStaked: boolean;
+  namesPublic: boolean;
   needsJudge: boolean;
   judgeName: string | null;
 };
@@ -37,16 +40,18 @@ export function BetCard({ bet }: { bet: FeedCard }) {
           <span>No {100 - share}%</span>
         </div>
       </div>
-      <div className="mt-3 flex items-center gap-1">
-        {bet.stakers.slice(0, 5).map((staker) => (
-          <span
-            key={staker.id}
-            title={staker.name}
-            className={`grid h-7 w-7 place-items-center rounded-full text-[10px] font-semibold text-paper ${staker.side === "yes" ? "bg-yes" : "bg-no"}`}
-          >
-            {staker.name.slice(0, 1).toUpperCase()}
-          </span>
-        ))}
+      <div className="mt-3 flex items-center gap-2 text-xs text-muted">
+        {bet.namesPublic
+          ? bet.stakers.slice(0, 5).map((staker) => (
+              <span
+                key={staker.id}
+                title={staker.name}
+                className={`grid h-7 w-7 place-items-center rounded-full text-[10px] font-semibold text-paper ${staker.side === "yes" ? "bg-yes" : "bg-no"}`}
+              >
+                {staker.name.slice(0, 1).toUpperCase()}
+              </span>
+            ))
+          : <span>{bet.stakerCount} stakers{bet.youStaked ? " · you are in" : ""}. Names stay hidden until it settles.</span>}
       </div>
     </>
   );

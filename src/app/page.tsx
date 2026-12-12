@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { Suspense } from "react";
 import { BetCard } from "@/components/feed-card";
-import { FeedTabs } from "@/components/feed-tabs";
+import { FeedTabs, PeriodFilters } from "@/components/feed-tabs";
 import { ViewerNote } from "@/components/viewer-note";
 import { loadFeed } from "@/server/board";
 import { getViewer } from "@/server/session";
@@ -25,6 +25,9 @@ export default function FeedPage({
       <Suspense fallback={<div className="h-9" />}>
         <FeedTabs />
       </Suspense>
+      <Suspense fallback={null}>
+        <PeriodFilters />
+      </Suspense>
       <Suspense fallback={<p className="text-sm text-muted">Checking your seat…</p>}>
         <FeedBody searchParams={searchParams} />
       </Suspense>
@@ -45,20 +48,20 @@ async function NewBetLink() {
 async function FeedBody({
   searchParams,
 }: {
-  searchParams: Promise<{ notice?: string; tab?: string }>;
+  searchParams: Promise<{ notice?: string; tab?: string; period?: string }>;
 }) {
-  const { notice, tab } = await searchParams;
+  const { notice, tab, period } = await searchParams;
   const viewer = await getViewer();
   return (
     <>
       <ViewerNote notice={notice} />
-      {viewer?.role ? <FeedList tab={tab ?? "closing"} /> : <EmptyBoard />}
+      {viewer?.role ? <FeedList tab={tab ?? "closing"} viewerId={viewer.id} period={period ?? null} /> : <EmptyBoard />}
     </>
   );
 }
 
-async function FeedList({ tab }: { tab: string }) {
-  const cards = await loadFeed(tab);
+async function FeedList({ tab, viewerId, period }: { tab: string; viewerId: string; period: string | null }) {
+  const cards = await loadFeed(tab, viewerId, period);
   if (cards.length === 0) return <EmptyBoard />;
   return (
     <div className="grid gap-4">

@@ -23,22 +23,8 @@ import { PoolBar } from "@/components/pool-bar";
 import { SentimentBar } from "@/components/sentiment-bar";
 import { StakeBubbles } from "@/components/stake-bubbles";
 import { stakeCapPts } from "@/domain/stake";
-import { countSentimentVotes } from "@/domain/sentiment";
 import { loadBet } from "@/server/board";
 import { getViewer } from "@/server/session";
-
-function shareHistory(history: { at: string; side: "yes" | "no"; amount: number; name: string }[]) {
-  const points: { at: string; yesShare: number; name: string }[] = [];
-  let yes = 0;
-  let no = 0;
-  for (const point of history) {
-    if (point.side === "yes") yes += point.amount;
-    else no += point.amount;
-    const total = yes + no;
-    points.push({ at: point.at, yesShare: total ? yes / total : 0.5, name: point.name });
-  }
-  return points;
-}
 
 export default function BetPage({ params }: { params: Promise<{ id: string }> }) {
   return (
@@ -50,28 +36,19 @@ export default function BetPage({ params }: { params: Promise<{ id: string }> })
 
 async function BetDetail({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
-  const [bet, viewer] = await Promise.all([loadBet(id), getViewer()]);
+  const viewer = await getViewer();
+  const bet = await loadBet(id, viewer?.id ?? null);
   if (!bet) notFound();
-  const yes = bet.positions.filter((position) => position.side === "yes").reduce((sum, position) => sum + position.amount, 0);
-  const no = bet.positions.filter((position) => position.side === "no").reduce((sum, position) => sum + position.amount, 0);
+  const yes = bet.yesPool;
+  const no = bet.noPool;
   const share = Math.round((yes + no === 0 ? 0.5 : yes / (yes + no)) * 100);
-  const mine = viewer ? bet.positions.find((position) => position.userId === viewer.id) : undefined;
-  const tallies = countSentimentVotes(
-    bet.voteRows.map((vote) => ({
-      userId: vote.userId,
-      choice: vote.choice as "yes" | "no" | "void" | "not_yet",
-      at: new Date(vote.at),
-    })),
-    new Set(bet.positions.map((position) => position.userId)),
-  );
-  const history = shareHistory(bet.history);
+  const mine = bet.positions.find((position) => position.self);
+  const tallies = bet.sentiment;
   const cap = stakeCapPts((viewer?.bankroll ?? 0) + (mine?.amount ?? 0));
   const maxAdd = Math.max(0, Math.min(viewer?.bankroll ?? 0, cap - (mine?.amount ?? 0)));
   const early = bet.market.claimOpenAt && bet.market.voteClosesAt && bet.market.voteClosesAt < bet.market.resolvesAt;
   const isProposer = viewer?.id === bet.market.proposerId;
-  const isTaker = bet.positions
-    .filter((position) => position.side !== bet.market.proposerSide)
-    .sort((a, b) => a.firstAt.localeCompare(b.firstAt))[0]?.userId === viewer?.id;
+  const isTaker = bet.viewerIsTaker;
   const isJudge = viewer?.id === bet.market.judgeUserId;
 
   return (
@@ -91,9 +68,21 @@ async function BetDetail({ params }: { params: Promise<{ id: string }> }) {
           <p className="font-mono text-4xl font-semibold text-no">{100 - share}%</p>
         </div>
         <PoolBar yes={yes} no={no} tall />
-        <p className="mt-2 text-sm text-muted">Pool {yes + no} pts. Yes is blue, No is coral.</p>
+        <p className="mt-2 text-sm text-muted">
+          Pool {yes + no} pts · {bet.stakerCount} stakers.
+          {bet.revealed ? " Stakes are public." : " Names and amounts stay hidden until it settles."}
+        </p>
       </section>
-      <StakeBubbles stakes={bet.positions} />
+      <StakeBubbles
+        stakes={bet.positions.flatMap((position) => {
+          if (position.side && position.amount !== null && position.name) {
+            if (!position.self && !bet.revealed) return [];
+            return [{ userId: position.userId || "you", name: position.self ? "You" : position.name, amount: position.amount, side: position.side }];
+          }
+          return [];
+        })}
+        hiddenCount={bet.revealed ? 0 : bet.stakerCount - (mine ? 1 : 0)}
+      />
       <BetTimeline
         createdAt={bet.market.createdAt.toISOString()}
         entryClosesAt={bet.market.entryClosesAt.toISOString()}
@@ -114,14 +103,8 @@ async function BetDetail({ params }: { params: Promise<{ id: string }> }) {
           </div>
           <div className="mt-4">
             <PayoutSlider
-              positions={[
-                ...bet.positions.map((position) => ({
-                  userId: position.userId === viewer.id ? "me" : position.userId,
-                  name: position.name,
-                  side: position.side,
-                  amount: position.amount,
-                })),
-              ]}
+              yesPool={yes}
+              noPool={no}
               side={mine?.side ?? bet.market.proposerSide}
               existing={mine?.amount ?? 0}
               maxAdd={maxAdd}
@@ -129,10 +112,10 @@ async function BetDetail({ params }: { params: Promise<{ id: string }> }) {
           </div>
         </section>
       ) : null}
-      {history.length > 1 ? (
+      {bet.odds.length > 1 ? (
         <section>
           <h2 className="text-lg font-semibold">Odds history</h2>
-          <OddsHistory points={history} />
+          <OddsHistory points={bet.odds} />
         </section>
       ) : null}
       {bet.market.status === "ruling" && bet.market.rulingMode === "community" ? (

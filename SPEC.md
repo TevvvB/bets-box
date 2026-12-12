@@ -454,7 +454,7 @@ The PRD names these and does not define them. The app uses these readings:
 - **Head-to-head:** settled Yes/No bets where the two people staked opposite sides. Wins and losses are from the profile person's point of view. Net is the sum of their profit on those bets.
 - **Judge record:** rulings they wrote. A ruling is overturned only when the market's settled outcome differs from that ruling. A judge ruling settles the bet immediately, so overturned stays zero unless a later path changes the outcome.
 - **Reactions:** 👍, 🔥, and 😬. They are append-only `market_events` of type `reacted`. The latest reaction per person counts. They are not votes.
-- **Categories:** optional free text, at most 40 characters.
+- **Categories:** a time period derived from the resolution date and the creation time, in America/New_York. **This week** ends the next Monday 00:00 after the week of creation (weeks start Monday). **This month** is later in that calendar month. **Season-long** is after that month and must still fall on or before the season end. The create flow shows the period; it is not a free-text topic.
 
 Local dev sign-in exists only when `NODE_ENV` is not `production`. It is a cookie for this machine so the league can be used without hosted magic-link email. Production returns 404 for `/dev-login`.
 
@@ -463,6 +463,21 @@ The bet page refreshes every 4 seconds. That is the live update when no Supabase
 The season race plots each bankroll at the season start and at the end of each week. The week in progress uses the ledger as of now, so the line is visible before the first Monday. Later weeks stay empty until they start.
 
 Browser push: `public/sw.js` shows a notification when a push message arrives. This repo does not ship VAPID keys, so nothing is sent to a push service. Judge invites and settlements write in-app alerts. The alerts page can ask this device for notification permission and show the latest alert locally.
+
+Stakes are anonymous until the market is settled, cancelled, or void. Until then, only the staker sees their own side and amount. Everyone else sees the pool totals per side, the number of stakers, and who proposed the bet. Bubbles, card avatars, payout lines, the audit log, and profile stats (best call, worst beat, head-to-head) follow that rule. The database enforces it for the Supabase role with row policies on stakes, stake ledger lines, and stake events. Settlement or void reveals the names and amounts.
+
+Display names are unique in the league after trim, compared case-insensitively.
+
+## Roadmap
+
+Not built. Later ideas:
+
+- Notifications when a window is about to close, and when you won or lost.
+- A points buy-in and a place to record the punishments the group agrees on.
+- Buckets for recurring bets, such as "Tevan being late".
+- Submitting a bet and getting reminders by text.
+- More than one group per person.
+- Community bets that anyone can join, not only the league.
 
 ## Open questions
 
@@ -476,7 +491,7 @@ The PRD does not say:
 - Whether the hero card's "300 pt cap" is a different rule. It matches 25% of a 1,200 net worth, so the rules table wins.
 - What "best call", "worst beat", and head-to-head mean exactly. Resolved below.
 - Reactions are mentioned and have no table. Resolved below.
-- Whether categories are free text.
+- Whether categories are free text. Resolved: they are This week, This month, or Season-long.
 - Whether more than one season can be active. Spec allows it; the cron grants each season that contains `now`.
 - What to do with a payout if no season contains the resolution instant.
 - Which season a void refund of a future is credited to. Spec uses the resolution season.

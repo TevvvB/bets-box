@@ -1,7 +1,9 @@
 import Link from "next/link";
 import { Suspense } from "react";
 import { Sparkline } from "@/components/charts";
+import { RenameForm } from "@/components/rename-form";
 import { loadProfile } from "@/server/board";
+import { getViewer } from "@/server/session";
 
 export default function ProfilePage({ params }: { params: Promise<{ userId: string }> }) {
   return (
@@ -13,7 +15,7 @@ export default function ProfilePage({ params }: { params: Promise<{ userId: stri
 
 async function Profile({ params }: { params: Promise<{ userId: string }> }) {
   const { userId } = await params;
-  const profile = await loadProfile(userId);
+  const [profile, viewer] = await Promise.all([loadProfile(userId), getViewer()]);
   if (!profile) return <main className="px-4 py-8">No profile.</main>;
   return (
     <main className="mx-auto flex w-full max-w-5xl flex-col gap-6 px-4 py-8">
@@ -22,6 +24,7 @@ async function Profile({ params }: { params: Promise<{ userId: string }> }) {
         <h1 className="mt-1 text-3xl font-semibold tracking-tight">{profile.name}</h1>
         <p className="mt-1 font-mono text-sm">{profile.record.wins}-{profile.record.losses}-{profile.record.voids}</p>
         <Sparkline points={profile.spark} />
+        {viewer?.id === userId ? <RenameForm current={profile.name} /> : null}
       </div>
       <div className="grid gap-3 md:grid-cols-2">
         <article className="rounded-3xl border border-line bg-paper-2 p-4">

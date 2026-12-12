@@ -1,40 +1,32 @@
 "use client";
 
-import { useMemo, useState } from "react";
-import { settlePool, type Side } from "@/domain/payout";
+import { useState } from "react";
+import type { Side } from "@/domain/payout";
 
 export function PayoutSlider({
-  positions,
+  yesPool,
+  noPool,
   side,
   existing,
   maxAdd,
 }: {
-  positions: { userId: string; name: string; side: Side; amount: number }[];
+  yesPool: number;
+  noPool: number;
   side: Side;
   existing: number;
   maxAdd: number;
 }) {
-  const [extra, setExtra] = useState(Math.min(10, maxAdd));
-  const preview = useMemo(() => {
-    const rows = positions.map((position) => ({
-      userId: position.userId,
-      side: position.side,
-      amount: position.amount + (position.side === side && position.userId === "me" ? 0 : 0),
-      firstStakedAt: new Date(0),
-    }));
-    const mine = rows.find((row) => row.userId === "me" && row.side === side);
-    if (mine) mine.amount += extra;
-    else rows.push({ userId: "me", side, amount: existing + extra, firstStakedAt: new Date(0) });
-    const lines = settlePool(rows, side);
-    const mineLine = lines.find((line) => line.userId === "me");
-    const stake = existing + extra;
-    const back = mineLine?.amount ?? 0;
-    return { back, profit: back - stake, multiple: stake ? back / stake : 0, pool: rows.reduce((sum, row) => sum + row.amount, 0) };
-  }, [positions, side, existing, extra]);
-
+  const [extra, setExtra] = useState(Math.min(10, Math.max(10, maxAdd)));
   if (maxAdd < 10) {
     return <p className="text-sm text-muted">No room left under your cap or bankroll.</p>;
   }
+  const mine = existing + extra;
+  const yes = side === "yes" ? yesPool - existing + mine : yesPool;
+  const no = side === "no" ? noPool - existing + mine : noPool;
+  const pool = yes + no;
+  const winning = side === "yes" ? yes : no;
+  const back = winning > 0 ? Math.floor((pool * mine) / winning) : 0;
+  const profit = back - mine;
 
   return (
     <div>
@@ -51,8 +43,8 @@ export function PayoutSlider({
         />
       </label>
       <p className="mt-2 font-mono text-sm">
-        You get back {preview.back}. Profit {preview.profit >= 0 ? "+" : ""}
-        {preview.profit}. Multiplier {preview.multiple.toFixed(2)}x. Pool {preview.pool}.
+        You get back {back}. Profit {profit >= 0 ? "+" : ""}
+        {profit}. Multiplier {mine ? (back / mine).toFixed(2) : "0.00"}x. Pool {pool}.
       </p>
     </div>
   );

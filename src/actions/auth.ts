@@ -6,7 +6,7 @@ import { z } from "zod";
 import { isDevAuthEnabled, isSupabaseConfigured, siteOrigin } from "@/lib/env";
 import { cleanDisplayName } from "@/lib/names";
 import { createClient } from "@/lib/supabase/server";
-import { DEV_USER_COOKIE, INVITE_COOKIE, NAME_COOKIE } from "@/server/session";
+import { DEV_USER_COOKIE, displayNameIsTaken, INVITE_COOKIE, NAME_COOKIE } from "@/server/session";
 
 export type AuthFormState = {
   error?: string;
@@ -35,6 +35,9 @@ export async function requestMagicLink(
   }
 
   const displayName = cleanDisplayName(String(formData.get("displayName") ?? ""));
+  if (displayName && (await displayNameIsTaken(displayName, { email: parsed.data }))) {
+    return { error: "That name is already taken. Pick another." };
+  }
   const inviteCode = String(formData.get("inviteCode") ?? "").trim();
   const cookieStore = await cookies();
   if (displayName) cookieStore.set(NAME_COOKIE, displayName, cookieOptions);
@@ -49,6 +52,25 @@ export async function requestMagicLink(
   });
   if (error) return { error: "Could not send the link. Try again in a minute." };
   return { message: "Check your email for a sign-in link. It expires shortly." };
+}
+
+export async function renameDisplayName(name: string): Promise<AuthFormState> {
+  const { getViewer } = await import("@/server/session");
+  const { getDb } = await import("@/db/client");
+  const { users } = await import("@/db/schema");
+  const { eq } = await import("drizzle-orm");
+  const viewer = await getViewer();
+  if (!viewer) return { error: "Sign in first." };
+  const cleaned = cleanDisplayName(name);
+  if (!cleaned) return { error: "Use a name, up to 40 characters." };
+  if (await displayNameIsTaken(cleaned, { userId: viewer.id })) {
+    return { error: "That name is already taken. Pick another." };
+  }
+  await getDb().update(users).set({ displayName: cleaned }).where(eq(users.id, viewer.id));
+  const { revalidatePath } = await import("next/cache");
+  revalidatePath("/");
+  revalidatePath(`/profile/${viewer.id}`);
+  return { message: "Name saved." };
 }
 
 export async function signOut(): Promise<void> {

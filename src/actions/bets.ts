@@ -7,6 +7,7 @@ import { REACTION_EMOJIS, type ReactionEmoji } from "@/domain/profile-stats";
 import type { Outcome, Side } from "@/domain/payout";
 import { evaluateStake } from "@/domain/stake";
 import { joinsAreOpen, joinSideAllowed, raisesAreOpen, type MarketSnapshot } from "@/domain/step";
+import { periodFor } from "@/domain/period";
 import { activeSeason, zonedLocalInputToUtc } from "@/domain/time";
 import { withTransaction } from "@/db/client";
 import {
@@ -46,7 +47,7 @@ function refresh(id?: string) {
 
 export async function createBet(input: {
   question: string;
-  category: string;
+  category?: string;
   side: Side;
   entryLocal: string;
   resolveLocal: string;
@@ -57,11 +58,9 @@ export async function createBet(input: {
   const gate = await memberId();
   if (!gate.viewer) return { error: gate.error ?? "Sign in first." };
   const question = input.question.trim();
-  const category = input.category.trim();
   if (question.length < 8 || question.length > 500) {
     return { error: "Ask the bet in 8 to 500 characters." };
   }
-  if (category.length > 40) return { error: "Keep the category under 40 characters." };
   let entryClosesAt: Date;
   let resolvesAt: Date;
   try {
@@ -82,6 +81,10 @@ export async function createBet(input: {
       const seasonRows = await tx.select().from(seasons);
       const season = activeSeason(seasonRows, new Date());
       if (!season) throw new Error("No season is running.");
+      if (resolvesAt.getTime() > season.endsAt.getTime()) {
+        throw new Error("Resolution has to fall inside the season.");
+      }
+      const category = periodFor(new Date(), resolvesAt);
       const [balance] = await tx
         .select({ bankroll: bankrolls.bankroll })
         .from(bankrolls)
@@ -110,7 +113,7 @@ export async function createBet(input: {
           seasonId: season.id,
           proposerId: gate.viewer.id,
           question,
-          category: category || null,
+          category,
           proposerSide: input.side,
           entryClosesAt,
           resolvesAt,
@@ -143,7 +146,7 @@ export async function createBet(input: {
         marketId: created.id,
         actorId: gate.viewer.id,
         type: "created",
-        payload: { stake: input.stake, side: input.side },
+        payload: { side: input.side },
       });
       if (input.judgeUserId) {
         await tx.insert(marketEvents).values({
@@ -509,7 +512,7 @@ export async function devJoin(inviteCode: string, email: string, displayName: st
   if (!name) return { error: "Add a display name, up to 40 characters." };
   const { randomUUID } = await import("node:crypto");
   const { getDb } = await import("@/db/client");
-  const { finalizeSignIn, DEV_USER_COOKIE } = await import("@/server/session");
+  const { finalizeSignIn, displayNameIsTaken, DEV_USER_COOKIE } = await import("@/server/session");
   const { cookies } = await import("next/headers");
   const normalized = parsed.data.toLowerCase();
   const db = getDb();
@@ -518,11 +521,15 @@ export async function devJoin(inviteCode: string, email: string, displayName: st
     .from(users)
     .where(sql`lower(${users.email}) = ${normalized}`)
     .limit(1);
+  if (await displayNameIsTaken(name, { userId: existing?.id, email: normalized })) {
+    return { error: "That name is already taken. Pick another." };
+  }
   const id = existing?.id ?? randomUUID();
   if (!existing) {
     await db.execute(sql`insert into auth.users (id, email) values (${id}, ${normalized}) on conflict (id) do nothing`);
   }
   const result = await finalizeSignIn({ id, email: normalized }, { inviteCode: inviteCode.trim(), displayName: name });
+  if (result.nameTaken) return { error: "That name is already taken. Pick another." };
   if (result.invite === "invalid" || (!existing && result.invite !== "joined")) {
     return { error: "That invite isn't valid." };
   }

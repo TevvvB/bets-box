@@ -34,7 +34,7 @@ async function DevLogin({
         <p className="mt-2 text-sm text-muted">
           This page does not exist in production. It skips magic-link email so the league can be clicked through on this machine.
         </p>
-        {error ? <p role="alert" className="mt-2 text-sm text-no">That invite did not work. Check the code and try again.</p> : null}
+        {error ? <p role="alert" className="mt-2 text-sm text-no">{error === "1" ? "That invite did not work. Check the code and try again." : error}</p> : null}
       </div>
       <section className="rounded-3xl border border-line bg-paper-2 p-4">
         <h2 className="font-semibold">Friends already in</h2>
@@ -67,7 +67,9 @@ async function DevLogin({
               String(formData.get("email") ?? ""),
               String(formData.get("name") ?? ""),
             );
-            if (result.error) redirect(`/dev-login?code=${encodeURIComponent(String(formData.get("code") ?? ""))}&error=1`);
+            if (result.error) {
+              redirect(`/dev-login?code=${encodeURIComponent(String(formData.get("code") ?? ""))}&error=${encodeURIComponent(result.error)}`);
+            }
             redirect("/");
           }}
         >

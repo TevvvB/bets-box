@@ -23,7 +23,12 @@ export const users = pgTable(
     avatarUrl: text("avatar_url"),
     createdAt: timestamptz("created_at").notNull().defaultNow(),
   },
-  (table) => [uniqueIndex("users_email_lower_idx").on(sql`lower(${table.email})`)],
+  (table) => [
+    uniqueIndex("users_email_lower_idx").on(sql`lower(${table.email})`),
+    uniqueIndex("users_display_name_lower_idx")
+      .on(sql`lower(trim(${table.displayName}))`)
+      .where(sql`${table.displayName} is not null and trim(${table.displayName}) <> ''`),
+  ],
 );
 
 export const members = pgTable("members", {

@@ -1,6 +1,9 @@
 import "server-only";
 import { asc, desc, eq } from "drizzle-orm";
 import type { Outcome, Side } from "@/domain/payout";
+import { type TimePeriod } from "@/domain/period";
+import { redactAuditActor, stakesArePublic, visibleStake } from "@/domain/privacy";
+import { countSentimentVotes } from "@/domain/sentiment";
 import { oneRowPerId } from "@/domain/rows";
 import { bestCall, headToHead, recordLine, worstBeat, type UserBetResult } from "@/domain/profile-stats";
 import type { MarketStatus } from "@/domain/step";
@@ -42,7 +45,7 @@ async function databaseReady() {
   return Boolean(process.env.DATABASE_URL);
 }
 
-export async function loadFeed(tab: string): Promise<FeedCard[]> {
+export async function loadFeed(tab: string, viewerId: string | null = null, period: string | null = null): Promise<FeedCard[]> {
   if (!(await databaseReady())) return [];
   try {
   await advanceDueMarkets(new Date());
@@ -59,6 +62,7 @@ export async function loadFeed(tab: string): Promise<FeedCard[]> {
       createdAt: markets.createdAt,
       needsJudge: markets.needsJudge,
       judgeStatus: markets.judgeStatus,
+      settledOutcome: markets.settledOutcome,
       proposerName: users.displayName,
       proposerEmail: users.email,
       judgeName: users.displayName,
@@ -112,6 +116,8 @@ export async function loadFeed(tab: string): Promise<FeedCard[]> {
       firstTakerAt: opposite[0]?.createdAt ?? null,
     });
     const judge = judgeById.get(row.id);
+    const revealed = stakesArePublic(row.status, row.settledOutcome);
+    const named = stakers.filter((staker) => revealed || staker.id === viewerId);
     return {
       id: row.id,
       question: row.question,
@@ -123,7 +129,10 @@ export async function loadFeed(tab: string): Promise<FeedCard[]> {
       createdAt: row.createdAt.toISOString(),
       yesPool,
       noPool,
-      stakers: stakers.map(({ id, name, side, amount }) => ({ id, name, side, amount })),
+      stakers: named.map(({ id, name, side, amount }) => ({ id, name, side, amount })),
+      stakerCount: stakers.length,
+      youStaked: viewerId !== null && stakers.some((staker) => staker.id === viewerId),
+      namesPublic: revealed,
       needsJudge: row.needsJudge && row.judgeStatus !== "accepted",
       hasTaker: opposite.length > 0,
       judgeName: judge && judge.status === "accepted" ? nameOf(judge.name, judge.email) : null,
@@ -131,7 +140,8 @@ export async function loadFeed(tab: string): Promise<FeedCard[]> {
     };
   });
 
-  const visible = cards.filter((card) => card.status !== "cancelled");
+  const periods = new Set<TimePeriod>(["This week", "This month", "Season-long"]);
+  const visible = cards.filter((card) => card.status !== "cancelled" && (!period || !periods.has(period as TimePeriod) || card.category === period));
   if (tab === "hot") return [...visible].sort((a, b) => b.yesPool + b.noPool - (a.yesPool + a.noPool));
   if (tab === "new") return [...visible].sort((a, b) => b.createdAt.localeCompare(a.createdAt));
   if (tab === "taker") {
@@ -152,7 +162,7 @@ export async function loadFeed(tab: string): Promise<FeedCard[]> {
   }
 }
 
-export async function loadBet(id: string) {
+export async function loadBet(id: string, viewerId: string | null = null) {
   if (!(await databaseReady())) return null;
   try {
   await advanceDueMarkets(new Date());
@@ -240,6 +250,24 @@ export async function loadBet(id: string) {
     } else current.amount += stake.amount;
   }
   const positions = [...grouped.values()];
+  const revealed = stakesArePublic(market.status, market.settledOutcome);
+  const viewerIsTaker =
+    positions
+      .filter((position) => position.side !== market.proposerSide)
+      .sort((a, b) => a.firstAt.localeCompare(b.firstAt))[0]?.userId === viewerId;
+  let yesRunning = 0;
+  let noRunning = 0;
+  const odds = stakeRows.map((stake) => {
+    if (stake.side === "yes") yesRunning += stake.amount;
+    else noRunning += stake.amount;
+    const total = yesRunning + noRunning;
+    const self = viewerId !== null && stake.userId === viewerId;
+    return {
+      at: stake.createdAt.toISOString(),
+      yesShare: total ? yesRunning / total : 0.5,
+      name: revealed || self ? nameOf(stake.name, stake.email) : "Pool",
+    };
+  });
   const reactions = new Map<string, string>();
   for (const event of eventRows) {
     if (event.type === "reacted" && event.actorId && typeof event.payload?.emoji === "string") {
@@ -258,20 +286,39 @@ export async function loadBet(id: string) {
       proposerName: proposer ? nameOf(proposer.displayName, proposer.email) : "Friend",
       judgeName: judge ? nameOf(judge.displayName, judge.email) : null,
     },
-    positions,
-    history: stakeRows.map((stake) => ({
-      at: stake.createdAt.toISOString(),
-      side: stake.side as Side,
-      amount: stake.amount,
-      name: nameOf(stake.name, stake.email),
-    })),
-    events: eventRows.map((event) => ({
-      id: event.id,
-      type: event.type,
-      at: event.createdAt.toISOString(),
-      actor: event.email ? nameOf(event.name, event.email) : "The clock",
-      payload: event.payload,
-    })),
+    sentiment: countSentimentVotes(
+      voteRows.map((vote) => ({
+        userId: vote.userId,
+        choice: vote.choice as "yes" | "no" | "void" | "not_yet",
+        at: vote.createdAt,
+      })),
+      new Set(positions.map((position) => position.userId)),
+    ),
+    yesPool: positions.filter((position) => position.side === "yes").reduce((sum, position) => sum + position.amount, 0),
+    noPool: positions.filter((position) => position.side === "no").reduce((sum, position) => sum + position.amount, 0),
+    stakerCount: positions.length,
+    positions: positions.map((position) => {
+      const visible = visibleStake(position, viewerId, revealed);
+      return { ...position, ...visible, firstAt: revealed || visible.self ? position.firstAt : "" };
+    }),
+    revealed,
+    viewerIsTaker,
+    odds,
+    events: eventRows.map((event) => {
+      const actor = event.email ? nameOf(event.name, event.email) : "The clock";
+      const redacted = redactAuditActor(
+        { type: event.type, actorId: event.actorId, actor, payload: event.payload ?? {} },
+        viewerId,
+        revealed,
+      );
+      return {
+        id: event.id,
+        type: event.type,
+        at: event.createdAt.toISOString(),
+        actor: redacted.actor,
+        payload: redacted.payload,
+      };
+    }),
     comments: commentRows.map((comment) => ({
       id: comment.id,
       body: comment.body,
@@ -279,7 +326,6 @@ export async function loadBet(id: string) {
       name: nameOf(comment.name, comment.email),
     })),
     voteRows: voteRows.map((vote) => ({
-      userId: vote.userId,
       choice: vote.choice,
       at: vote.createdAt.toISOString(),
     })),
@@ -289,6 +335,7 @@ export async function loadBet(id: string) {
     volunteers: volunteers.map((person) => ({ id: person.id, name: nameOf(person.name, person.email) })),
     payouts: payouts
       .filter((row) => row.kind === "payout" || row.kind === "refund")
+      .filter((row) => revealed || row.userId === viewerId)
       .map((row) => ({
         name: nameOf(row.name, row.email),
         amount: row.amount,
@@ -457,8 +504,11 @@ export async function loadProfile(userId: string) {
   }).from(stakes);
   const ledger = await db.select().from(ledgerEntries);
   const mine = resultsFor(userId, marketRows, stakeRows, ledger);
+  const revealedMarkets = new Set(
+    marketRows.filter((market) => stakesArePublic(market.status, market.settledOutcome)).map((market) => market.id),
+  );
   const others = stakeRows
-    .filter((stake) => stake.userId !== userId)
+    .filter((stake) => stake.userId !== userId && revealedMarkets.has(stake.marketId))
     .map((stake) => ({
       userId: stake.userId,
       marketId: stake.marketId,

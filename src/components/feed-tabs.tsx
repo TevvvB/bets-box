@@ -39,3 +39,38 @@ export function FeedTabs() {
     </nav>
   );
 }
+
+const PERIODS = [
+  { id: "", label: "All periods" },
+  { id: "This week", label: "This week" },
+  { id: "This month", label: "This month" },
+  { id: "Season-long", label: "Season-long" },
+];
+
+export function PeriodFilters() {
+  const params = useSearchParams();
+  const tab = params.get("tab");
+  const current = params.get("period") ?? "";
+
+  return (
+    <nav aria-label="Period" className="flex w-full min-w-0 max-w-full snap-x snap-mandatory gap-2 overflow-x-auto pb-1">
+      {PERIODS.map((period) => {
+        const query = new URLSearchParams();
+        if (tab) query.set("tab", tab);
+        if (period.id) query.set("period", period.id);
+        const href = query.size ? `/?${query.toString()}` : "/";
+        const active = current === period.id;
+        return (
+          <Link
+            key={period.id || "all"}
+            href={href}
+            aria-current={active ? "page" : undefined}
+            className={`link shrink-0 snap-start rounded-full px-3 py-1.5 text-sm font-medium ${active ? "bg-ink text-paper" : "bg-paper-2 text-muted"}`}
+          >
+            {period.label}
+          </Link>
+        );
+      })}
+    </nav>
+  );
+}

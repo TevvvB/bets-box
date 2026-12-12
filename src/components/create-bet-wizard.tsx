@@ -4,6 +4,8 @@ import { useMemo, useState, type PointerEvent as ReactPointerEvent } from "react
 import { useRouter } from "next/navigation";
 import { createBet } from "@/actions/bets";
 import type { Side } from "@/domain/payout";
+import { periodFor } from "@/domain/period";
+import { zonedLocalInputToUtc } from "@/domain/time";
 import { BetCard } from "./feed-card";
 
 const SPAN_HOURS = 24 * 30;
@@ -88,7 +90,6 @@ export function CreateBetWizard({ people }: { people: { id: string; name: string
   const router = useRouter();
   const [step, setStep] = useState(1);
   const [question, setQuestion] = useState("");
-  const [category, setCategory] = useState("");
   const [side, setSide] = useState<Side>("yes");
   const [entryLocal, setEntryLocal] = useState(shift(24 * 5));
   const [resolveLocal, setResolveLocal] = useState(shift(24 * 21));
@@ -98,11 +99,19 @@ export function CreateBetWizard({ people }: { people: { id: string; name: string
   const [error, setError] = useState<string | null>(null);
   const [pending, setPending] = useState(false);
 
+  const period = useMemo(() => {
+    try {
+      return periodFor(new Date(), zonedLocalInputToUtc(resolveLocal));
+    } catch {
+      return "This week" as const;
+    }
+  }, [resolveLocal]);
+
   const preview = useMemo(
     () => ({
       id: "preview",
       question: question || "Your bet shows up here",
-      category: category || "General",
+      category: period,
       status: "open" as const,
       proposerName: "You",
       entryClosesAt: new Date().toISOString(),
@@ -111,18 +120,21 @@ export function CreateBetWizard({ people }: { people: { id: string; name: string
       yesPool: side === "yes" ? stake : 0,
       noPool: side === "no" ? stake : 0,
       stakers: [{ id: "you", name: "You", side, amount: stake }],
+      stakerCount: 1,
+      youStaked: true,
+      namesPublic: true,
       needsJudge,
       hasTaker: false,
       judgeName: people.find((person) => person.id === judgeUserId)?.name ?? null,
       closesAt: new Date().toISOString(),
     }),
-    [question, category, side, stake, needsJudge, judgeUserId, people],
+    [question, period, side, stake, needsJudge, judgeUserId, people],
   );
 
   async function submit() {
     setPending(true);
     setError(null);
-    const result = await createBet({ question, category, side, entryLocal, resolveLocal, stake, judgeUserId, needsJudge });
+    const result = await createBet({ question, side, entryLocal, resolveLocal, stake, judgeUserId, needsJudge });
     setPending(false);
     if (result.error || !result.id) {
       setError(result.error ?? "Could not create the bet.");
@@ -141,15 +153,12 @@ export function CreateBetWizard({ people }: { people: { id: string; name: string
               The question
               <textarea id="question" value={question} onChange={(event) => setQuestion(event.target.value)} rows={3} />
             </label>
-            <label className="field" htmlFor="category">
-              Category
-              <input id="category" value={category} onChange={(event) => setCategory(event.target.value)} placeholder="Fitness" />
-            </label>
+            <p className="text-sm text-muted">The period comes from the resolution date: This week, This month, or Season-long.</p>
           </div>
         ) : null}
         {step === 2 ? (
           <div className="mt-4">
-            <p className="text-sm text-muted">Drag the two dates. Times are America/New_York.</p>
+            <p className="text-sm text-muted">Drag the two dates. Times are America/New_York. This bet is <span className="font-semibold text-ink">{period}</span>.</p>
             <label className="field mt-3" htmlFor="entry">
               Entry closes
               <input id="entry" type="datetime-local" value={entryLocal} onChange={(event) => setEntryLocal(event.target.value)} />

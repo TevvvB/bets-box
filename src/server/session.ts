@@ -7,7 +7,7 @@ import { withTransaction } from "@/db/client";
 import { getDb } from "@/db/client";
 import { bankrolls, invites, members, seasons, users } from "@/db/schema";
 import { bootstrapAdminEmails, isDatabaseConfigured, isDevAuthEnabled, isSupabaseConfigured } from "@/lib/env";
-import { cleanDisplayName } from "@/lib/names";
+import { cleanDisplayName, displayNameKey } from "@/lib/names";
 import { createClient } from "@/lib/supabase/server";
 import { postDueGrants } from "@/server/grants";
 
@@ -146,26 +146,47 @@ export async function getViewer(): Promise<Viewer | null> {
 
 export type InviteResult = "none" | "joined" | "invalid";
 
+export async function displayNameIsTaken(name: string, except?: { userId?: string; email?: string }): Promise<boolean> {
+  if (!isDatabaseConfigured()) return false;
+  const key = displayNameKey(name);
+  if (!key) return false;
+  const db = getDb();
+  const rows = await db
+    .select({ id: users.id, email: users.email })
+    .from(users)
+    .where(sql`lower(trim(${users.displayName})) = ${key}`);
+  return rows.some((row) => row.id !== except?.userId && row.email.toLowerCase() !== except?.email?.toLowerCase());
+}
+
 export async function finalizeSignIn(
   user: { id: string; email?: string | null },
   options: { inviteCode?: string; displayName?: string | null },
-): Promise<{ invite: InviteResult }> {
+): Promise<{ invite: InviteResult; nameTaken: boolean }> {
   const email = user.email;
-  if (!email) return { invite: "none" };
-  if (!isDatabaseConfigured()) return { invite: options.inviteCode ? "invalid" : "none" };
+  if (!email) return { invite: "none", nameTaken: false };
+  if (!isDatabaseConfigured()) return { invite: options.inviteCode ? "invalid" : "none", nameTaken: false };
 
   const displayName = options.displayName ? cleanDisplayName(options.displayName) : null;
   const now = new Date();
 
   return withTransaction(async (tx) => {
+    const key = displayName ? displayNameKey(displayName) : "";
+    const owners = key
+      ? await tx
+          .select({ id: users.id })
+          .from(users)
+          .where(sql`lower(trim(${users.displayName})) = ${key}`)
+      : [];
+    const nameTaken = owners.some((owner) => owner.id !== user.id);
+    const storedName = displayName && !nameTaken ? displayName : null;
     await tx
       .insert(users)
-      .values({ id: user.id, email, displayName })
+      .values({ id: user.id, email, ...(storedName ? { displayName: storedName } : {}) })
       .onConflictDoUpdate({
         target: users.id,
         set: {
           email,
-          ...(displayName ? { displayName } : {}),
+          ...(storedName ? { displayName: storedName } : {}),
         },
       });
 
@@ -197,7 +218,7 @@ export async function finalizeSignIn(
     }
 
     await postDueGrants(now, tx);
-    return { invite };
+    return { invite, nameTaken };
   });
 }
 
