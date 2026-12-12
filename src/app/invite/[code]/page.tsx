@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { Suspense } from "react";
+import { GoogleSignIn } from "@/components/google-sign-in";
 import { LoginForm } from "@/components/login-form";
 import { isDevAuthEnabled } from "@/lib/env";
 
@@ -12,8 +13,8 @@ export default function InvitePage({ params }: { params: Promise<{ code: string 
         <p className="font-mono text-xs uppercase tracking-[0.18em] text-muted">Invite</p>
         <h1 className="mt-2 text-4xl font-semibold tracking-tight">You&apos;re in the group.</h1>
         <p className="mt-3 max-w-md text-sm leading-6 text-muted">
-          Join the league with the email you actually read. The link in that email has to be opened
-          in this browser, so the invite stays attached to you.
+          Sign in with Google in this browser. The invite stays attached to you, so a new account
+          joins the league.
         </p>
       </div>
       <section className="rounded-3xl border border-line bg-paper-2 p-6">
@@ -36,7 +37,15 @@ async function InviteBody({ params }: { params: Promise<{ code: string }> }) {
 
 async function InviteForm({ params }: { params: Promise<{ code: string }> }) {
   const { code } = await params;
-  return <LoginForm inviteCode={code} />;
+  return (
+    <>
+      <GoogleSignIn inviteCode={code} />
+      <details className="mt-5">
+        <summary className="cursor-pointer text-sm font-semibold text-muted">Email me a link instead</summary>
+        <LoginForm inviteCode={code} />
+      </details>
+    </>
+  );
 }
 
 async function DevInvite({ params }: { params: Promise<{ code: string }> }) {

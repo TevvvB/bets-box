@@ -1,6 +1,7 @@
 import { createHash, randomBytes } from "node:crypto";
 import { and, eq, gt, isNull, lt, or, sql } from "drizzle-orm";
 import { cookies } from "next/headers";
+import { nameToStore } from "@/domain/google-auth";
 import { activeSeason } from "@/domain/time";
 import type { DbTx } from "@/db/client";
 import { withTransaction } from "@/db/client";
@@ -160,16 +161,23 @@ export async function displayNameIsTaken(name: string, except?: { userId?: strin
 
 export async function finalizeSignIn(
   user: { id: string; email?: string | null },
-  options: { inviteCode?: string; displayName?: string | null },
-): Promise<{ invite: InviteResult; nameTaken: boolean }> {
+  options: { inviteCode?: string; displayName?: string | null; fillEmptyName?: boolean },
+): Promise<{ invite: InviteResult; nameTaken: boolean; hasDisplayName: boolean }> {
   const email = user.email;
-  if (!email) return { invite: "none", nameTaken: false };
-  if (!isDatabaseConfigured()) return { invite: options.inviteCode ? "invalid" : "none", nameTaken: false };
+  if (!email) return { invite: "none", nameTaken: false, hasDisplayName: false };
+  if (!isDatabaseConfigured()) {
+    return { invite: options.inviteCode ? "invalid" : "none", nameTaken: false, hasDisplayName: false };
+  }
 
   const displayName = options.displayName ? cleanDisplayName(options.displayName) : null;
   const now = new Date();
 
   return withTransaction(async (tx) => {
+    const [current] = await tx
+      .select({ displayName: users.displayName })
+      .from(users)
+      .where(eq(users.id, user.id))
+      .limit(1);
     const key = displayName ? displayNameKey(displayName) : "";
     const owners = key
       ? await tx
@@ -178,7 +186,12 @@ export async function finalizeSignIn(
           .where(sql`lower(trim(${users.displayName})) = ${key}`)
       : [];
     const nameTaken = owners.some((owner) => owner.id !== user.id);
-    const storedName = displayName && !nameTaken ? displayName : null;
+    const storedName = nameToStore({
+      proposed: displayName,
+      existing: current?.displayName,
+      taken: nameTaken,
+      fillEmptyOnly: Boolean(options.fillEmptyName),
+    });
     await tx
       .insert(users)
       .values({ id: user.id, email, ...(storedName ? { displayName: storedName } : {}) })
@@ -218,7 +231,12 @@ export async function finalizeSignIn(
     }
 
     await postDueGrants(now, tx);
-    return { invite, nameTaken };
+    const [stored] = await tx
+      .select({ displayName: users.displayName })
+      .from(users)
+      .where(eq(users.id, user.id))
+      .limit(1);
+    return { invite, nameTaken, hasDisplayName: Boolean(stored?.displayName?.trim()) };
   });
 }
 

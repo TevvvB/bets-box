@@ -1,9 +1,11 @@
 "use client";
 
+import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { renameDisplayName } from "@/actions/auth";
 
-export function RenameForm({ current }: { current: string }) {
+export function RenameForm({ current, redirectTo }: { current: string; redirectTo?: string }) {
+  const router = useRouter();
   const [name, setName] = useState(current);
   const [error, setError] = useState<string | null>(null);
   const [message, setMessage] = useState<string | null>(null);
@@ -17,6 +19,7 @@ export function RenameForm({ current }: { current: string }) {
         setMessage(null);
         const result = await renameDisplayName(name);
         if (result.error) setError(result.error);
+        else if (redirectTo) router.push(redirectTo);
         else setMessage(result.message ?? "Name saved.");
       }}
     >

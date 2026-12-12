@@ -15,7 +15,7 @@ export function LoginForm({
   });
 
   return (
-    <form action={action} className="flex flex-col gap-4">
+    <form action={action} className="mt-3 flex flex-col gap-3">
       {inviteCode ? <input type="hidden" name="inviteCode" value={inviteCode} /> : null}
       <label className="field" htmlFor="email">
         Email
@@ -40,10 +40,10 @@ export function LoginForm({
           placeholder="Optional"
         />
       </label>
-      <button className="button" type="submit" disabled={pending}>
+      <button className="button button-quiet w-full" type="submit" disabled={pending}>
         {pending ? "Sending…" : "Email me a link"}
       </button>
-      <p className="text-sm text-muted">No password. We email a one-time link.</p>
+      <p className="text-sm text-muted">Backup if Google isn&apos;t available. No password.</p>
       {state.error ? (
         <p role="alert" className="text-sm text-no">
           {state.error}

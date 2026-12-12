@@ -6,7 +6,7 @@ Rules and the state machine live in [SPEC.md](SPEC.md). Every number in the PRD'
 
 ## What runs without a database
 
-`npm install` and `npm run dev` render the feed, the login form, and an invite page. Sending a magic link, creating a season, and posting points need the env vars below.
+`npm install` and `npm run dev` render the feed, the login form, and an invite page. Google sign-in, the email-link backup, creating a season, and posting points need the env vars below.
 
 `npm test` does not need Postgres. It checks the state machine, parimutuel payout, stake caps, and the allowance calendar.
 
@@ -26,8 +26,8 @@ Copy `.env.example` to `.env`.
 
 | Variable | Required to | Notes |
 | --- | --- | --- |
-| `NEXT_PUBLIC_SUPABASE_URL` | send magic links | Public |
-| `NEXT_PUBLIC_SUPABASE_ANON_KEY` | send magic links | Public |
+| `NEXT_PUBLIC_SUPABASE_URL` | Google sign-in and email links | Public |
+| `NEXT_PUBLIC_SUPABASE_ANON_KEY` | Google sign-in and email links | Public |
 | `DATABASE_URL` | ledger, seasons, invites | Server only. Role must bypass RLS. On Vercel use the Supabase pooler (port 6543). The app sets `prepare: false` |
 | `DIRECT_URL` | migrations, optional | Direct Postgres URL (port 5432) when `DATABASE_URL` is a transaction pooler. `db:migrate` prefers this |
 | `CRON_SECRET` | allowance and lifecycle crons | `Authorization: Bearer <secret>` on `GET /api/cron/allowance` and `GET /api/cron/step` |
@@ -49,12 +49,12 @@ npm run dev
 
 `supabase status` prints the API URL, anon key, and database URL to copy into `.env`. Add `http://localhost:3000/auth/callback` to the auth redirect allow list. Magic-link mail shows up in the local Inbucket UI from that same status output.
 
-There is no password form. Sign-in is email OTP only.
+There is no password form. Friends sign in with Google. An email link is the backup.
 
 ## What the owner has to provision
 
 1. **Supabase project** (or the local CLI stack).
-   - Enable email magic-link sign-in.
+   - Enable the Google provider (client ID and secret stay in Supabase, not in this repo) and email magic links as a backup.
    - Auth → URL configuration → add `http://localhost:3000/auth/callback` and `https://<your-domain>/auth/callback`.
    - Copy the project URL, anon key, service role key, and both database URLs (pooler and direct).
 2. **Run the migration** against the direct database URL: `npm run db:migrate`. That creates the tables, RLS, the append-only ledger, and the `bankrolls` view.
@@ -73,6 +73,6 @@ Season boundaries and the Monday allowance use `America/New_York`. Bet windows i
 
 ## Milestone 1 scope
 
-Included: invite link, magic link, Drizzle schema and SQL migration with RLS, seasons, append-only ledger, bankroll view, allowance job, nav, and an empty feed.
+Included: invite link, Google sign-in, email-link backup, Drizzle schema and SQL migration with RLS, seasons, append-only ledger, bankroll view, allowance job, nav, and an empty feed.
 
 `/dev-login` exists only when `NODE_ENV` is not `production`. A production build returns 404 for it and does not read seeded rows. The first sign-in by an address in `BOOTSTRAP_ADMIN_EMAILS` becomes the league admin and can open the first season and invite from `/admin`.

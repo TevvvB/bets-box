@@ -2,6 +2,7 @@
 
 import "server-only";
 import { cookies, headers } from "next/headers";
+import { redirect, unstable_rethrow } from "next/navigation";
 import { z } from "zod";
 import { isDevAuthEnabled, isSupabaseConfigured, siteOrigin } from "@/lib/env";
 import { cleanDisplayName } from "@/lib/names";
@@ -20,6 +21,33 @@ const cookieOptions = {
   path: "/",
   maxAge: 60 * 60,
 };
+
+export async function signInWithGoogle(
+  _prev: AuthFormState,
+  formData: FormData,
+): Promise<AuthFormState> {
+  if (!isSupabaseConfigured()) {
+    return { error: "Google sign-in isn't available yet. Use the email link." };
+  }
+  const inviteCode = String(formData.get("inviteCode") ?? "").trim();
+  const cookieStore = await cookies();
+  if (inviteCode) cookieStore.set(INVITE_COOKIE, inviteCode, cookieOptions);
+  const origin = siteOrigin(await headers());
+  try {
+    const supabase = await createClient();
+    const { data, error } = await supabase.auth.signInWithOAuth({
+      provider: "google",
+      options: { redirectTo: `${origin}/auth/callback` },
+    });
+    if (error || !data.url) {
+      return { error: "Google sign-in isn't available yet. Use the email link, or ask the league admin to turn on Google." };
+    }
+    redirect(data.url);
+  } catch (error) {
+    unstable_rethrow(error);
+    return { error: "Google sign-in didn't finish. Try again, or use the email link." };
+  }
+}
 
 export async function requestMagicLink(
   _prev: AuthFormState,
