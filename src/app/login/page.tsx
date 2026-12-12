@@ -2,7 +2,6 @@ import Link from "next/link";
 import { redirect } from "next/navigation";
 import { Suspense } from "react";
 import { GoogleSignIn } from "@/components/google-sign-in";
-import { LoginForm } from "@/components/login-form";
 import { RenameForm } from "@/components/rename-form";
 import { oauthErrorMessage } from "@/domain/google-auth";
 import { isDevAuthEnabled } from "@/lib/env";
@@ -21,8 +20,7 @@ export default function LoginPage({
         <p className="font-mono text-xs uppercase tracking-[0.18em] text-muted">Sign in</p>
         <h1 className="mt-2 text-4xl font-semibold tracking-tight">Sign in with Google.</h1>
         <p className="mt-3 max-w-md text-sm leading-6 text-muted">
-          Friends join with the Google account they already use. An email link is still there if
-          Google isn&apos;t available. The points never become money.
+          Friends join with the Google account they already use. The points never become money.
         </p>
       </div>
       <section className="rounded-3xl border border-line bg-paper-2 p-6">
@@ -65,10 +63,6 @@ async function LoginPanel({
       ) : (
         <>
           <GoogleSignIn initialError={initialError} />
-          <details className="mt-5">
-            <summary className="cursor-pointer text-sm font-semibold text-muted">Email me a link instead</summary>
-            <LoginForm />
-          </details>
         </>
       )}
     </>

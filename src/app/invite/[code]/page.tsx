@@ -1,7 +1,6 @@
 import Link from "next/link";
 import { Suspense } from "react";
 import { GoogleSignIn } from "@/components/google-sign-in";
-import { LoginForm } from "@/components/login-form";
 import { isDevAuthEnabled } from "@/lib/env";
 
 export const metadata = { title: "You're invited" };
@@ -40,10 +39,6 @@ async function InviteForm({ params }: { params: Promise<{ code: string }> }) {
   return (
     <>
       <GoogleSignIn inviteCode={code} />
-      <details className="mt-5">
-        <summary className="cursor-pointer text-sm font-semibold text-muted">Email me a link instead</summary>
-        <LoginForm inviteCode={code} />
-      </details>
     </>
   );
 }

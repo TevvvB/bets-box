@@ -39,9 +39,11 @@ async function NewBetLink() {
   const viewer = await getViewer();
   if (!viewer?.role) return null;
   return (
-    <Link href="/bets/new" className="button">
-      New bet
-    </Link>
+    <div className="hidden md:block">
+      <Link href="/bets/new" className="button">
+        New bet
+      </Link>
+    </div>
   );
 }
 

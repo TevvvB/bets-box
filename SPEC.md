@@ -11,7 +11,7 @@ Points only. No real money, no cash-out, no payments.
 | App | Next.js (App Router) + TypeScript + Tailwind, React Server Components |
 | Hosting | Vercel. PWA: web manifest, 192/512 icons, service worker, `standalone` display |
 | Data | Supabase Postgres. Drizzle is the query layer. SQL migrations are the schema source |
-| Auth | Supabase magic link (email OTP). No passwords |
+| Auth | Supabase Google sign-in. No passwords, no email link |
 | Writes | Server actions and route handlers call Drizzle inside a transaction. `DATABASE_URL` is the Postgres role that bypasses RLS (Supabase `postgres` user). Server actions are the authorization boundary |
 | Reads from the client | Supabase anon key, PostgREST, and Realtime, constrained by RLS |
 | Time | Every season boundary, Monday allowance, and bet deadline is interpreted in `America/New_York`. Instants are stored as `timestamptz` |
@@ -302,7 +302,7 @@ M1 actions live in `src/actions`. Later actions are specified so M2–M4 do not 
 
 | Action | Milestone | Who | What |
 | --- | --- | --- | --- |
-| `requestMagicLink` | M1 | public | Email OTP. No password. Optional display name and invite code go into short-lived httpOnly cookies |
+| `signInWithGoogle` | M1 | public | Google OAuth. The invite code goes into a short-lived httpOnly cookie that survives the round trip |
 | `signOut` | M1 | session | Clears the Supabase session |
 | `createInvite` | M1 | admin | Stores the hash, returns the `/invite/{token}` URL once. Default expiry 30 days, unlimited uses |
 | `createSeason` | M1 | admin | Name, New York start, optional forfeit. Length and points come from constants. Posts any grants already due |
@@ -326,9 +326,9 @@ The cron route `GET /api/cron/allowance` requires `Authorization: Bearer $CRON_S
 | Route | Milestone | Page |
 | --- | --- | --- |
 | `/` | M1 | Feed shell. Tabs are links. The board is empty |
-| `/login` | M1 | Magic-link form |
-| `/invite/[code]` | M1 | Invite landing, then the same magic link |
-| `/auth/callback` | M1 | Exchange the code, or verify `token_hash` |
+| `/login` | M1 | Google sign-in |
+| `/invite/[code]` | M1 | Invite landing, then the same Google sign-in |
+| `/auth/callback` | M1 | Exchange the Google OAuth code |
 | `/admin` | M1 | Invite, season, allowance, bankroll table |
 | `/api/cron/allowance` | M1 | Idempotent grants |
 | `/bets/new` | M2 | Three steps: question, dates, stake and judge |
@@ -361,7 +361,7 @@ Not built in M1.
 
 ### M1 — this build
 
-- Invite URL and magic-link sign-in, with no password field.
+- Invite URL and Google sign-in, with no password field and no email link.
 - SQL migration: every public table has RLS, ledger and stakes are append-only, `bankrolls` is a view.
 - Seasons are 8 New York weeks, starting bankroll 1,000.
 - Allowance job posts +100 on qualifying Mondays and does nothing the second time.
@@ -456,7 +456,7 @@ The PRD names these and does not define them. The app uses these readings:
 - **Reactions:** 👍, 🔥, and 😬. They are append-only `market_events` of type `reacted`. The latest reaction per person counts. They are not votes.
 - **Categories:** a time period derived from the resolution date and the creation time, in America/New_York. **This week** ends the next Monday 00:00 after the week of creation (weeks start Monday). **This month** is later in that calendar month. **Season-long** is after that month and must still fall on or before the season end. The create flow shows the period; it is not a free-text topic.
 
-Local dev sign-in exists only when `NODE_ENV` is not `production`. It is a cookie for this machine so the league can be used without hosted magic-link email. Production returns 404 for `/dev-login`.
+Local dev sign-in exists only when `NODE_ENV` is not `production`. It is a cookie for this machine so the league can be used without a Google round trip. Production returns 404 for `/dev-login`.
 
 The bet page refreshes every 4 seconds. That is the live update when no Supabase realtime project is configured.
 
@@ -497,6 +497,6 @@ The PRD does not say:
 - Which season a void refund of a future is credited to. Spec uses the resolution season.
 - Whether the forfeit is only text. Spec stores text and does not enforce it.
 - Invite lifetime and use cap. Spec defaults to 30 days and unlimited uses.
-- The magic link has to be opened in the browser that holds the invite cookie.
+- The Google return has to land in the browser that holds the invite cookie. `redirectTo` is `${NEXT_PUBLIC_SITE_URL}/auth/callback` when that variable is set, otherwise the request origin.
 - Question length cap of 500, display name cap of 40, and comment caps are local limits.
-- Supabase's built-in mail is enough for a friends group; a custom SMTP sender is not specified.
+- Sign-in is Google only. The Google client ID and secret live in Supabase, not in this repo.

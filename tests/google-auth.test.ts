@@ -6,6 +6,7 @@ import {
   needsDisplayNamePrompt,
   oauthErrorMessage,
 } from "@/domain/google-auth";
+import { siteOrigin } from "@/lib/env";
 
 describe("Google sign-in", () => {
   it("reads the Google profile name and ignores a blank one", () => {
@@ -35,7 +36,21 @@ describe("Google sign-in", () => {
   });
 
   it("turns a provider failure into a friendly login message", () => {
-    expect(oauthErrorMessage("oauth")).toMatch(/Google sign-in didn't finish/);
-    expect(oauthErrorMessage("link")).toMatch(/expired/);
+    expect(oauthErrorMessage("oauth")).toBe("Google sign-in didn't finish. Try again.");
+    expect(oauthErrorMessage("link")).toBe("Google sign-in didn't finish. Try again.");
+  });
+
+  it("sends the OAuth callback to NEXT_PUBLIC_SITE_URL, then the request origin", () => {
+    const previous = process.env.NEXT_PUBLIC_SITE_URL;
+    const headers = new Headers({ host: "localhost:3000", "x-forwarded-proto": "http" });
+    try {
+      process.env.NEXT_PUBLIC_SITE_URL = "https://bets-box.vercel.app/";
+      expect(`${siteOrigin(headers)}/auth/callback`).toBe("https://bets-box.vercel.app/auth/callback");
+      delete process.env.NEXT_PUBLIC_SITE_URL;
+      expect(`${siteOrigin(headers)}/auth/callback`).toBe("http://localhost:3000/auth/callback");
+    } finally {
+      if (previous === undefined) delete process.env.NEXT_PUBLIC_SITE_URL;
+      else process.env.NEXT_PUBLIC_SITE_URL = previous;
+    }
   });
 });

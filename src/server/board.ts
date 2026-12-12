@@ -1,5 +1,5 @@
 import "server-only";
-import { asc, desc, eq } from "drizzle-orm";
+import { and, asc, desc, eq, sql } from "drizzle-orm";
 import type { Outcome, Side } from "@/domain/payout";
 import { type TimePeriod } from "@/domain/period";
 import { redactAuditActor, stakesArePublic, visibleStake } from "@/domain/privacy";
@@ -560,6 +560,21 @@ export async function loadArchive() {
   }));
   } catch {
     return [];
+  }
+}
+
+export async function hasUnreadNotifications(userId: string): Promise<boolean> {
+  if (!(await databaseReady())) return false;
+  try {
+    const db = getDb();
+    const [row] = await db
+      .select({ id: notifications.id })
+      .from(notifications)
+      .where(and(eq(notifications.userId, userId), sql`${notifications.readAt} is null`))
+      .limit(1);
+    return Boolean(row);
+  } catch {
+    return false;
   }
 }
 

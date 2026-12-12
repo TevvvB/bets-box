@@ -13,7 +13,6 @@ import { createClient } from "@/lib/supabase/server";
 import { postDueGrants } from "@/server/grants";
 
 export const INVITE_COOKIE = "bb_invite";
-export const NAME_COOKIE = "bb_display_name";
 export const DEV_USER_COOKIE = "bb_dev_user";
 
 const INVITE_DAYS = 30;

@@ -33,8 +33,6 @@ export function needsDisplayNamePrompt(input: { hasDisplayName: boolean }): bool
   return !input.hasDisplayName;
 }
 
-export function oauthErrorMessage(code: string | null): string {
-  if (code === "link") return "That sign-in link expired or was already used. Request a new one.";
-  if (code === "name") return "Pick a display name that isn't already in the league.";
-  return "Google sign-in didn't finish. Try again, or use the email link.";
+export function oauthErrorMessage(_code?: string | null): string {
+  return "Google sign-in didn't finish. Try again.";
 }
