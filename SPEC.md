@@ -20,6 +20,16 @@ Points only. No real money, no cash-out, no payments.
 
 M1 runs with env placeholders. Auth and the ledger need a Supabase project (hosted, or the Supabase CLI local stack, which needs Docker). Unit tests do not need a database.
 
+## Seasons
+
+A season is an optional tag: a name, a start, and an end. It does not own anyone's points. Overlapping seasons are allowed. A bet has at most one season tag, and "No season" is a valid choice. If the resolution date falls inside one or more seasons, the create form preselects the one that started most recently. The person can pick another season or clear the tag.
+
+Bankroll is continuous per member. Joining posts 1,000 points. Every Monday 00:00 America/New_York after that join posts +100. Neither grant needs a season. The keys are `starting:<user>` and `allowance:<user>:<New York date>`. Older rows used a season id in the key. The ledger is append-only, so those rows stay, and a later grant treats them as already paid.
+
+A resolution inside the New York week of creation is **This week**. Later in that month is **This month**. After that month, a tagged bet is **Season-long** and an untagged bet is **Long-term**. A bet resolving 2027-03-31 can be created with no season.
+
+Standings, the race, and the archive open on all-time. When seasons exist, a selector filters the race and standings to ledger rows inside that date range, and the archive to bets carrying that tag. The race still draws when no season exists.
+
 ## Rules as constants
 
 Defined in `src/domain/rules.ts` and re-exported as the frozen object `RULES`.

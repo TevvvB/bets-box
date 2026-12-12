@@ -2,7 +2,9 @@ import { Suspense } from "react";
 import Link from "next/link";
 import { AllowanceForm, InviteForm, SeasonForm } from "@/components/admin-forms";
 import { formatPoints } from "@/lib/names";
-import { formatNewYorkDate } from "@/domain/time";
+import { TIME_ZONE } from "@/domain/rules";
+import { formatNewYorkDate, seasonEndsAt } from "@/domain/time";
+import { formatInTimeZone } from "date-fns-tz";
 import { loadDesk } from "@/server/desk";
 
 export const metadata = { title: "League desk" };
@@ -59,7 +61,10 @@ async function Desk() {
       <section className="rounded-3xl border border-line bg-paper-2 p-5">
         <h2 className="text-lg font-semibold">Season</h2>
         <div className="mt-4">
-          <SeasonForm />
+          <SeasonForm
+            defaultStart={formatInTimeZone(new Date(), TIME_ZONE, "yyyy-MM-dd'T'HH:mm")}
+            defaultEnd={formatInTimeZone(seasonEndsAt(new Date()), TIME_ZONE, "yyyy-MM-dd'T'HH:mm")}
+          />
         </div>
       </section>
       <section className="rounded-3xl border border-line bg-paper-2 p-5 lg:col-span-2">
@@ -89,15 +94,13 @@ async function Desk() {
               <caption className="sr-only">Bankrolls from the ledger view</caption>
               <thead>
                 <tr className="text-muted">
-                  <th className="py-2 pr-4 font-medium">Season</th>
                   <th className="py-2 pr-4 font-medium">Player</th>
                   <th className="py-2 font-medium">Bankroll</th>
                 </tr>
               </thead>
               <tbody>
                 {balances.map((row) => (
-                  <tr key={`${row.seasonId}-${row.email}`} className="border-t border-line">
-                    <td className="py-2 pr-4">{row.seasonName}</td>
+                  <tr key={row.email} className="border-t border-line">
                     <td className="py-2 pr-4">{row.displayName ?? row.email}</td>
                     <td className="py-2 font-mono">{formatPoints(row.bankroll)}</td>
                   </tr>

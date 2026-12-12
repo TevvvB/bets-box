@@ -24,7 +24,7 @@ export function InviteForm() {
   );
 }
 
-export function SeasonForm() {
+export function SeasonForm({ defaultStart, defaultEnd }: { defaultStart: string; defaultEnd: string }) {
   const [state, action, pending] = useActionState(createSeason, empty);
   return (
     <form action={action} className="flex flex-col gap-3">
@@ -34,17 +34,21 @@ export function SeasonForm() {
       </label>
       <label className="field" htmlFor="starts-at">
         Starts (America/New_York)
-        <input id="starts-at" name="startsAt" type="datetime-local" required />
+        <input id="starts-at" name="startsAt" type="datetime-local" required defaultValue={defaultStart} />
+      </label>
+      <label className="field" htmlFor="ends-at">
+        Ends (America/New_York)
+        <input id="ends-at" name="endsAt" type="datetime-local" required defaultValue={defaultEnd} />
       </label>
       <label className="field" htmlFor="forfeit">
-        Last-place forfeit
+        Last-place note
         <textarea id="forfeit" name="forfeit" maxLength={200} rows={2} placeholder="Optional" />
       </label>
       <p className="text-sm text-muted">
-        Eight weeks from that moment. Everyone starts at 1,000 pts. +100 every Monday after the open.
+        Optional tag, eight weeks from today unless you change the dates. Overlapping seasons are allowed. Joining still pays 1,000, and Mondays still pay +100, with or without a season.
       </p>
       <button className="button w-fit" type="submit" disabled={pending}>
-        {pending ? "Saving…" : "Open the season"}
+        {pending ? "Saving…" : "Save the season"}
       </button>
       <FormFeedback state={state} />
     </form>

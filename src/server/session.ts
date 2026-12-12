@@ -53,11 +53,11 @@ export async function loadViewerById(userId: string): Promise<Viewer | null> {
     const seasonRows = await db.select().from(seasons);
     const current = activeSeason(seasonRows, new Date());
     let bankroll: number | null = null;
-    if (current && profile.role) {
+    if (profile.role) {
       const [balance] = await db
         .select({ bankroll: bankrolls.bankroll })
         .from(bankrolls)
-        .where(and(eq(bankrolls.userId, userId), eq(bankrolls.seasonId, current.id)))
+        .where(eq(bankrolls.userId, userId))
         .limit(1);
       bankroll = balance?.bankroll ?? 0;
     }
@@ -118,11 +118,11 @@ export async function getViewer(): Promise<Viewer | null> {
       const seasonRows = await db.select().from(seasons);
       const current = activeSeason(seasonRows, new Date());
       let bankroll: number | null = null;
-      if (current && profile?.role) {
+      if (profile?.role) {
         const [balance] = await db
           .select({ bankroll: bankrolls.bankroll })
           .from(bankrolls)
-          .where(and(eq(bankrolls.userId, user.id), eq(bankrolls.seasonId, current.id)))
+          .where(eq(bankrolls.userId, user.id))
           .limit(1);
         bankroll = balance?.bankroll ?? 0;
       }

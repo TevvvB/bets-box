@@ -4,20 +4,40 @@ import { loadArchive, loadMembers } from "@/server/board";
 
 export const metadata = { title: "Archive" };
 
-export default function ArchivePage() {
+export default function ArchivePage({
+  searchParams,
+}: {
+  searchParams: Promise<{ season?: string }>;
+}) {
   return (
     <Suspense fallback={<main className="px-4 py-8">Loading the archive…</main>}>
-      <Archive />
+      <Archive searchParams={searchParams} />
     </Suspense>
   );
 }
 
-async function Archive() {
-  const [rows, people] = await Promise.all([loadArchive(), loadMembers()]);
+async function Archive({ searchParams }: { searchParams: Promise<{ season?: string }> }) {
+  const { season } = await searchParams;
+  const [{ rows, seasons }, people] = await Promise.all([loadArchive(season), loadMembers()]);
   const names = new Map(people.map((person) => [person.id, person.name ?? person.email]));
   return (
     <main className="mx-auto flex w-full max-w-5xl flex-col gap-4 px-4 py-8">
       <h1 className="text-3xl font-semibold tracking-tight">Archive</h1>
+      <p className="text-sm text-muted">All settled bets. A season tag narrows the list.</p>
+      {seasons.length > 0 ? (
+        <nav aria-label="Archive season" className="flex flex-wrap gap-2 text-sm">
+          <Link href="/archive" className={`rounded-full px-3 py-1 ${season ? "bg-paper-2" : "bg-ink text-paper"}`}>All-time</Link>
+          {seasons.map((item) => (
+            <Link
+              key={item.id}
+              href={`/archive?season=${item.id}`}
+              className={`rounded-full px-3 py-1 ${season === item.id ? "bg-ink text-paper" : "bg-paper-2"}`}
+            >
+              {item.name}
+            </Link>
+          ))}
+        </nav>
+      ) : null}
       {rows.length === 0 ? <p className="text-sm text-muted">Nothing has settled yet.</p> : null}
       {rows.map((row) => (
         <article key={row.id} className="rounded-3xl border border-line bg-paper-2 p-4">

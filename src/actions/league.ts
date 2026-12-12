@@ -60,22 +60,24 @@ export async function createSeason(_prev: FormState, formData: FormData): Promis
 
   const name = String(formData.get("name") ?? "").trim();
   const startsAtLocal = String(formData.get("startsAt") ?? "");
+  const endsAtLocal = String(formData.get("endsAt") ?? "");
   const forfeit = String(formData.get("forfeit") ?? "").trim();
   if (name.length < 1 || name.length > 80) return { error: "Give the season a name, up to 80 characters." };
   if (forfeit.length > 200) return { error: "Keep the forfeit under 200 characters." };
 
   let startsAt: Date;
+  let endsAt: Date;
   try {
     startsAt = zonedLocalInputToUtc(startsAtLocal);
+    endsAt = endsAtLocal ? zonedLocalInputToUtc(endsAtLocal) : seasonEndsAt(startsAt);
   } catch {
-    return { error: "Choose a start date and time." };
+    return { error: "Choose a start and an end." };
   }
-  const endsAt = seasonEndsAt(startsAt);
+  if (endsAt.getTime() <= startsAt.getTime()) return { error: "The season has to end after it starts." };
   const adminId = gate.viewer.id;
 
-  let inserted: { grants: number };
   try {
-    inserted = await withTransaction(async (tx) => {
+    await withTransaction(async (tx) => {
       await tx.insert(seasons).values({
         name,
         startsAt,
@@ -86,15 +88,14 @@ export async function createSeason(_prev: FormState, formData: FormData): Promis
         playoffWeekEnabled: PLAYOFF_WEEK_ENABLED_DEFAULT,
         createdBy: adminId,
       });
-      const grants = await postDueGrants(new Date(), tx);
-      return { grants: grants.inserted };
+      await postDueGrants(new Date(), tx);
     });
   } catch {
     return { error: "Could not create the season. Check the database and try again." };
   }
 
   return {
-    message: `${name} runs until ${formatNewYorkDate(endsAt)} in New York. Posted ${inserted.grants} ledger ${inserted.grants === 1 ? "row" : "rows"}.`,
+    message: `${name} runs ${formatNewYorkDate(startsAt)} to ${formatNewYorkDate(endsAt)}. Seasons can overlap. Bankrolls stay with each member.`,
   };
 }
 

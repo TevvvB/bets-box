@@ -148,6 +148,22 @@ export function allowanceMondayInstants(season: {
   return mondays;
 }
 
+/** Monday 00:00 America/New_York instants from join through `now`, inclusive of a Monday join. */
+export function memberAllowanceMondays(joinedAt: Date, now: Date): Date[] {
+  if (now.getTime() < joinedAt.getTime()) return [];
+  const start = zonedParts(joinedAt);
+  const daysFromMonday = (start.weekday + 6) % 7;
+  const cursor = new Date(Date.UTC(start.year, start.month - 1, start.day - daysFromMonday));
+  const mondays: Date[] = [];
+  for (let i = 0; i < 520; i += 1) {
+    const monday = zonedDateTimeToUtc(cursor.getUTCFullYear(), cursor.getUTCMonth() + 1, cursor.getUTCDate());
+    if (monday.getTime() > now.getTime()) break;
+    if (monday.getTime() >= joinedAt.getTime()) mondays.push(monday);
+    cursor.setUTCDate(cursor.getUTCDate() + 7);
+  }
+  return mondays;
+}
+
 export function dueAllowanceMondays(
   season: { startsAt: Date; endsAt: Date },
   now: Date,

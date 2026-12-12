@@ -4,7 +4,7 @@ import { useMemo, useState, type PointerEvent as ReactPointerEvent } from "react
 import { useRouter } from "next/navigation";
 import { createBet } from "@/actions/bets";
 import type { Side } from "@/domain/payout";
-import { periodFor } from "@/domain/period";
+import { periodFor, suggestSeasonId } from "@/domain/period";
 import { zonedLocalInputToUtc } from "@/domain/time";
 import { BetCard } from "./feed-card";
 
@@ -86,7 +86,13 @@ function DragTimeline({
   );
 }
 
-export function CreateBetWizard({ people }: { people: { id: string; name: string }[] }) {
+export function CreateBetWizard({
+  people,
+  seasons,
+}: {
+  people: { id: string; name: string }[];
+  seasons: { id: string; name: string; startsAt: string; endsAt: string }[];
+}) {
   const router = useRouter();
   const [step, setStep] = useState(1);
   const [question, setQuestion] = useState("");
@@ -96,16 +102,34 @@ export function CreateBetWizard({ people }: { people: { id: string; name: string
   const [stake, setStake] = useState(100);
   const [judgeUserId, setJudgeUserId] = useState("");
   const [needsJudge, setNeedsJudge] = useState(false);
+  const [seasonTouched, setSeasonTouched] = useState(false);
+  const [seasonPicked, setSeasonPicked] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [pending, setPending] = useState(false);
 
+  const suggestedSeason = useMemo(() => {
+    try {
+      return suggestSeasonId(
+        seasons.map((season) => ({
+          id: season.id,
+          startsAt: new Date(season.startsAt),
+          endsAt: new Date(season.endsAt),
+        })),
+        zonedLocalInputToUtc(resolveLocal),
+      );
+    } catch {
+      return null;
+    }
+  }, [resolveLocal, seasons]);
+  const seasonId = seasonTouched ? seasonPicked : (suggestedSeason ?? "");
+
   const period = useMemo(() => {
     try {
-      return periodFor(new Date(), zonedLocalInputToUtc(resolveLocal));
+      return periodFor(new Date(), zonedLocalInputToUtc(resolveLocal), { taggedSeason: Boolean(seasonId) });
     } catch {
-      return "This week" as const;
+      return "Long-term" as const;
     }
-  }, [resolveLocal]);
+  }, [resolveLocal, seasonId]);
 
   const preview = useMemo(
     () => ({
@@ -134,7 +158,16 @@ export function CreateBetWizard({ people }: { people: { id: string; name: string
   async function submit() {
     setPending(true);
     setError(null);
-    const result = await createBet({ question, side, entryLocal, resolveLocal, stake, judgeUserId, needsJudge });
+    const result = await createBet({
+      question,
+      side,
+      entryLocal,
+      resolveLocal,
+      stake,
+      judgeUserId,
+      needsJudge,
+      seasonId: seasonId || null,
+    });
     setPending(false);
     if (result.error || !result.id) {
       setError(result.error ?? "Could not create the bet.");
@@ -153,12 +186,31 @@ export function CreateBetWizard({ people }: { people: { id: string; name: string
               The question
               <textarea id="question" value={question} onChange={(event) => setQuestion(event.target.value)} rows={3} />
             </label>
-            <p className="text-sm text-muted">The period comes from the resolution date: This week, This month, or Season-long.</p>
+            <p className="text-sm text-muted">
+              This week and This month come from the resolution date. Later bets are Long-term, or Season-long when you tag a season. No season is required.
+            </p>
           </div>
         ) : null}
         {step === 2 ? (
           <div className="mt-4">
-            <p className="text-sm text-muted">Drag the two dates. Times are America/New_York. This bet is <span className="font-semibold text-ink">{period}</span>.</p>
+            <p className="text-sm text-muted">Drag the two dates, or type them. Times are America/New_York. This bet is <span className="font-semibold text-ink">{period}</span>.</p>
+            <label className="field mt-3" htmlFor="season">
+              Season tag
+              <select
+                id="season"
+                value={seasonId}
+                onChange={(event) => {
+                  setSeasonTouched(true);
+                  setSeasonPicked(event.target.value);
+                }}
+                className="rounded-xl border border-line bg-paper-2 px-3 py-2"
+              >
+                <option value="">No season</option>
+                {seasons.map((season) => (
+                  <option key={season.id} value={season.id}>{season.name}</option>
+                ))}
+              </select>
+            </label>
             <label className="field mt-3" htmlFor="entry">
               Entry closes
               <input id="entry" type="datetime-local" value={entryLocal} onChange={(event) => setEntryLocal(event.target.value)} />

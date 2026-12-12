@@ -44,8 +44,8 @@ export async function ViewerNote({ notice }: { notice?: string }) {
   const name = viewer.displayName ?? viewer.email;
   const balance =
     viewer.bankroll === null
-      ? "No season is running."
-      : `${viewer.bankroll.toLocaleString("en-US")} pts in ${viewer.seasonName ?? "the season"}.`;
+      ? "Bankroll isn't posted yet."
+      : `${viewer.bankroll.toLocaleString("en-US")} pts${viewer.seasonName ? ` · ${viewer.seasonName}` : ""}.`;
 
   return (
     <p className="text-sm">

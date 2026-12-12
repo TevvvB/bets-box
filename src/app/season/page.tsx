@@ -6,31 +6,51 @@ import { getViewer } from "@/server/session";
 
 export const metadata = { title: "Season" };
 
-export default function SeasonPage() {
+export default function SeasonPage({
+  searchParams,
+}: {
+  searchParams: Promise<{ season?: string }>;
+}) {
   return (
     <main className="mx-auto w-full max-w-5xl px-4 py-8">
-      <Suspense fallback={<p>Loading the season…</p>}>
-        <SeasonBody />
+      <Suspense fallback={<p>Loading standings…</p>}>
+        <SeasonBody searchParams={searchParams} />
       </Suspense>
     </main>
   );
 }
 
-async function SeasonBody() {
+async function SeasonBody({ searchParams }: { searchParams: Promise<{ season?: string }> }) {
+  const { season } = await searchParams;
   const viewer = await getViewer();
   if (!viewer?.role) return <p><Link href="/login" className="underline">Sign in</Link> to see the race.</p>;
-  const board = await loadSeasonBoard();
-  if (!board) return <p>No season yet. An admin can open one from the desk.</p>;
+  const board = await loadSeasonBoard(season);
+  if (!board) return <p>Standings are not available yet.</p>;
   const leader = board.standings[0];
   const last = board.standings[board.standings.length - 1];
-  const ended = board.season.endsAt.getTime() <= Date.parse(new Date().toISOString());
   return (
     <div className="flex flex-col gap-6">
       <div>
-        <p className="font-mono text-xs uppercase tracking-[0.18em] text-muted">Season</p>
-        <h1 className="mt-1 text-3xl font-semibold tracking-tight">{board.season.name}</h1>
-        {ended && leader ? (
-          <p className="mt-2 text-sm">Champion: {leader.name}. {last && board.forfeit ? `Last place ${last.name} — ${board.forfeit}` : null}</p>
+        <p className="font-mono text-xs uppercase tracking-[0.18em] text-muted">Standings</p>
+        <h1 className="mt-1 text-3xl font-semibold tracking-tight">{board.title}</h1>
+        {board.seasons.length > 0 ? (
+          <nav aria-label="Season" className="mt-3 flex flex-wrap gap-2 text-sm">
+            <Link href="/season" className={`rounded-full px-3 py-1 ${board.selectedId ? "bg-paper-2" : "bg-ink text-paper"}`}>All-time</Link>
+            {board.seasons.map((item) => (
+              <Link
+                key={item.id}
+                href={`/season?season=${item.id}`}
+                className={`rounded-full px-3 py-1 ${board.selectedId === item.id ? "bg-ink text-paper" : "bg-paper-2"}`}
+              >
+                {item.name}
+              </Link>
+            ))}
+          </nav>
+        ) : (
+          <p className="mt-2 text-sm text-muted">No season tag yet. This is the bankroll so far.</p>
+        )}
+        {board.ended && leader ? (
+          <p className="mt-2 text-sm">Leader in this window: {leader.name}. {last && board.forfeit ? `Last place ${last.name} — ${board.forfeit}` : null}</p>
         ) : null}
       </div>
       <SeasonRace series={board.series} weeks={board.weeks} />

@@ -1,8 +1,8 @@
-import { eq } from "drizzle-orm";
-import { planSeasonGrants, type LedgerDraft } from "@/domain/grants";
+import { inArray } from "drizzle-orm";
+import { coveredGrantKeys, planMemberGrants, type LedgerDraft } from "@/domain/grants";
 import type { DbTx } from "@/db/client";
 import { withTransaction } from "@/db/client";
-import { ledgerEntries, members, seasons } from "@/db/schema";
+import { ledgerEntries, members } from "@/db/schema";
 
 async function insertDrafts(tx: DbTx, drafts: LedgerDraft[]): Promise<number> {
   if (drafts.length === 0) return 0;
@@ -24,26 +24,22 @@ async function insertDrafts(tx: DbTx, drafts: LedgerDraft[]): Promise<number> {
 }
 
 async function applyGrants(tx: DbTx, now: Date): Promise<{ inserted: number }> {
-  const seasonRows = await tx.select().from(seasons);
   const memberRows = await tx.select().from(members);
-  let inserted = 0;
-  for (const season of seasonRows) {
-    const existing = await tx
-      .select({ key: ledgerEntries.idempotencyKey })
-      .from(ledgerEntries)
-      .where(eq(ledgerEntries.seasonId, season.id));
-    const drafts = planSeasonGrants({
-      season: { id: season.id, startsAt: season.startsAt, endsAt: season.endsAt },
-      members: memberRows.map((member) => ({
-        userId: member.userId,
-        joinedAt: member.joinedAt,
-      })),
-      existingKeys: new Set(existing.map((row) => row.key)),
-      now,
-    });
-    inserted += await insertDrafts(tx, drafts);
-  }
-  return { inserted };
+  const existing = await tx
+    .select({
+      userId: ledgerEntries.userId,
+      kind: ledgerEntries.kind,
+      occurredAt: ledgerEntries.occurredAt,
+      idempotencyKey: ledgerEntries.idempotencyKey,
+    })
+    .from(ledgerEntries)
+    .where(inArray(ledgerEntries.kind, ["starting_bankroll", "weekly_allowance"]));
+  const drafts = planMemberGrants({
+    members: memberRows.map((member) => ({ userId: member.userId, joinedAt: member.joinedAt })),
+    existingKeys: coveredGrantKeys(existing),
+    now,
+  });
+  return { inserted: await insertDrafts(tx, drafts) };
 }
 
 export async function postDueGrants(now: Date, tx?: DbTx): Promise<{ inserted: number }> {

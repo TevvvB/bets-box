@@ -8,7 +8,7 @@ import type { Outcome, Side } from "@/domain/payout";
 import { evaluateStake } from "@/domain/stake";
 import { joinsAreOpen, joinSideAllowed, raisesAreOpen, type MarketSnapshot } from "@/domain/step";
 import { periodFor } from "@/domain/period";
-import { activeSeason, zonedLocalInputToUtc } from "@/domain/time";
+import { zonedLocalInputToUtc } from "@/domain/time";
 import { withTransaction } from "@/db/client";
 import {
   bankrolls,
@@ -54,6 +54,7 @@ export async function createBet(input: {
   stake: number;
   judgeUserId: string;
   needsJudge: boolean;
+  seasonId?: string | null;
 }): Promise<ActionState> {
   const gate = await memberId();
   if (!gate.viewer) return { error: gate.error ?? "Sign in first." };
@@ -78,22 +79,23 @@ export async function createBet(input: {
 
   try {
     const id = await withTransaction(async (tx) => {
-      const seasonRows = await tx.select().from(seasons);
-      const season = activeSeason(seasonRows, new Date());
-      if (!season) throw new Error("No season is running.");
-      if (resolvesAt.getTime() > season.endsAt.getTime()) {
-        throw new Error("Resolution has to fall inside the season.");
+      const requestedSeason = input.seasonId?.trim() || null;
+      let seasonId: string | null = null;
+      if (requestedSeason) {
+        const [season] = await tx.select({ id: seasons.id }).from(seasons).where(eq(seasons.id, requestedSeason)).limit(1);
+        if (!season) throw new Error("That season isn't in the league.");
+        seasonId = season.id;
       }
-      const category = periodFor(new Date(), resolvesAt);
+      const category = periodFor(new Date(), resolvesAt, { taggedSeason: Boolean(seasonId) });
       const [balance] = await tx
         .select({ bankroll: bankrolls.bankroll })
         .from(bankrolls)
-        .where(and(eq(bankrolls.userId, gate.viewer.id), eq(bankrolls.seasonId, season.id)))
+        .where(eq(bankrolls.userId, gate.viewer.id))
         .limit(1);
       const [risk] = await tx
         .select({ atRisk: pointsAtRisk.atRisk })
         .from(pointsAtRisk)
-        .where(and(eq(pointsAtRisk.userId, gate.viewer.id), eq(pointsAtRisk.seasonId, season.id)))
+        .where(eq(pointsAtRisk.userId, gate.viewer.id))
         .limit(1);
       const decision = evaluateStake({
         bankrollPts: balance?.bankroll ?? 0,
@@ -110,7 +112,7 @@ export async function createBet(input: {
       const [created] = await tx
         .insert(markets)
         .values({
-          seasonId: season.id,
+          seasonId,
           proposerId: gate.viewer.id,
           question,
           category,
@@ -128,14 +130,14 @@ export async function createBet(input: {
         .values({
           marketId: created.id,
           userId: gate.viewer.id,
-          seasonId: season.id,
+          seasonId,
           side: input.side,
           amount: input.stake,
         })
         .returning({ id: stakes.id });
       await tx.insert(ledgerEntries).values({
         userId: gate.viewer.id,
-        seasonId: season.id,
+        seasonId,
         marketId: created.id,
         amount: -input.stake,
         kind: "stake",
@@ -219,18 +221,15 @@ export async function placeStake(marketId: string, amount: number, side: Side): 
       if (market.judgeUserId === gate.viewer.id && (market.judgeStatus === "invited" || market.judgeStatus === "accepted")) {
         throw new Error("The judge can't stake on this bet.");
       }
-      const seasonRows = await tx.select().from(seasons);
-      const season = activeSeason(seasonRows, new Date());
-      if (!season) throw new Error("No season is running.");
       const [balance] = await tx
         .select({ bankroll: bankrolls.bankroll })
         .from(bankrolls)
-        .where(and(eq(bankrolls.userId, gate.viewer.id), eq(bankrolls.seasonId, season.id)))
+        .where(eq(bankrolls.userId, gate.viewer.id))
         .limit(1);
       const [risk] = await tx
         .select({ atRisk: pointsAtRisk.atRisk })
         .from(pointsAtRisk)
-        .where(and(eq(pointsAtRisk.userId, gate.viewer.id), eq(pointsAtRisk.seasonId, season.id)))
+        .where(eq(pointsAtRisk.userId, gate.viewer.id))
         .limit(1);
       const decision = evaluateStake({
         bankrollPts: balance?.bankroll ?? 0,
@@ -247,14 +246,14 @@ export async function placeStake(marketId: string, amount: number, side: Side): 
         .values({
           marketId,
           userId: gate.viewer.id,
-          seasonId: season.id,
+          seasonId: market.seasonId,
           side: chosen,
           amount,
         })
         .returning({ id: stakes.id });
       await tx.insert(ledgerEntries).values({
         userId: gate.viewer.id,
-        seasonId: season.id,
+        seasonId: market.seasonId,
         marketId,
         amount: -amount,
         kind: "stake",

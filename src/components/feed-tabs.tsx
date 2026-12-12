@@ -45,6 +45,7 @@ const PERIODS = [
   { id: "This week", label: "This week" },
   { id: "This month", label: "This month" },
   { id: "Season-long", label: "Season-long" },
+  { id: "Long-term", label: "Long-term" },
 ];
 
 export function PeriodFilters() {

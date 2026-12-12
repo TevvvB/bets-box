@@ -17,7 +17,6 @@ import {
   markets,
   members,
   notifications,
-  seasons,
   stakes,
   users,
   votes,
@@ -30,7 +29,7 @@ type StakeRow = {
   side: Side;
   amount: number;
   createdAt: Date;
-  seasonId: string;
+  seasonId: string | null;
 };
 
 async function loadSnapshot(tx: DbTx, marketId: string): Promise<{
@@ -110,19 +109,11 @@ async function loadSnapshot(tx: DbTx, marketId: string): Promise<{
   return { row, snapshot, stakes: typedStakes };
 }
 
-async function seasonFor(tx: DbTx, instant: Date, fallback: string): Promise<string> {
-  const rows = await tx.select().from(seasons);
-  const match = rows.find(
-    (season) => instant.getTime() >= season.startsAt.getTime() && instant.getTime() < season.endsAt.getTime(),
-  );
-  return match?.id ?? fallback;
-}
-
 async function credit(
   tx: DbTx,
   input: {
     userId: string;
-    seasonId: string;
+    seasonId: string | null;
     marketId: string;
     amount: number;
     kind: "refund" | "payout";
@@ -216,7 +207,7 @@ async function persist(
     });
   }
 
-  const paySeason = await seasonFor(tx, loaded.row.resolvesAt, loaded.row.seasonId);
+  const paySeason = loaded.row.seasonId;
   const positions: Position[] = aggregatePositions(
     loaded.stakes.map((stake) => ({
       userId: stake.userId,

@@ -168,6 +168,21 @@ describe("step", () => {
     expect(late.transitions).toEqual([]);
   });
 
+  it("settles a judged Yes and pays the pool without a season", () => {
+    const input = market({
+      status: "ruling",
+      rulingMode: "judge",
+      hasTaker: true,
+      firstTakerAt: T0,
+      resolvesAt: days(2),
+      judge: { status: "accepted", acceptedAt: T0 },
+    });
+    const ruled = step(input, days(2), { type: "judge_ruled", outcome: "yes" });
+    expect(ruled.market.status).toBe("settled");
+    expect(ruled.market.settledOutcome).toBe("yes");
+    expect(ruled.effects).toEqual([{ type: "payout", outcome: "yes" }]);
+  });
+
   it("counts a majority of at least three non-stakers, using each person's latest vote", () => {
     const counted = countSentimentVotes(
       [

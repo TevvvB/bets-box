@@ -1,6 +1,6 @@
 import { zonedDateTimeToUtc, zonedParts } from "./time";
 
-export const TIME_PERIODS = ["This week", "This month", "Season-long"] as const;
+export const TIME_PERIODS = ["This week", "This month", "Season-long", "Long-term"] as const;
 export type TimePeriod = (typeof TIME_PERIODS)[number];
 
 function addCalendarDays(year: number, month: number, day: number, days: number): Date {
@@ -23,13 +23,27 @@ export function endOfNyMonth(instant: Date): Date {
   return zonedDateTimeToUtc(year, month, 1);
 }
 
+export type SeasonWindow = { id: string; startsAt: Date; endsAt: Date };
+
+/** Latest-starting season whose range contains `instant`. Overlaps are allowed. */
+export function suggestSeasonId(seasons: SeasonWindow[], instant: Date): string | null {
+  const matches = seasons
+    .filter((season) => instant.getTime() >= season.startsAt.getTime() && instant.getTime() < season.endsAt.getTime())
+    .sort((a, b) => b.startsAt.getTime() - a.startsAt.getTime() || a.id.localeCompare(b.id));
+  return matches[0]?.id ?? null;
+}
+
 /**
  * This week: resolution is inside the New York week of creation.
  * This month: later, but still inside that New York month.
- * Season-long: after that month. Callers still require the date to fall before season end.
+ * After that month: Season-long when the bet is tagged to a season, otherwise Long-term.
  */
-export function periodFor(createdAt: Date, resolvesAt: Date): TimePeriod {
+export function periodFor(
+  createdAt: Date,
+  resolvesAt: Date,
+  options?: { taggedSeason?: boolean },
+): TimePeriod {
   if (resolvesAt.getTime() <= endOfNyWeek(createdAt).getTime()) return "This week";
   if (resolvesAt.getTime() <= endOfNyMonth(createdAt).getTime()) return "This month";
-  return "Season-long";
+  return options?.taggedSeason ? "Season-long" : "Long-term";
 }

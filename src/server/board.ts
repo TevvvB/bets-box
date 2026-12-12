@@ -140,7 +140,7 @@ export async function loadFeed(tab: string, viewerId: string | null = null, peri
     };
   });
 
-  const periods = new Set<TimePeriod>(["This week", "This month", "Season-long"]);
+  const periods = new Set<TimePeriod>(["This week", "This month", "Season-long", "Long-term"]);
   const visible = cards.filter((card) => card.status !== "cancelled" && (!period || !periods.has(period as TimePeriod) || card.category === period));
   if (tab === "hot") return [...visible].sort((a, b) => b.yesPool + b.noPool - (a.yesPool + a.noPool));
   if (tab === "new") return [...visible].sort((a, b) => b.createdAt.localeCompare(a.createdAt));
@@ -350,41 +350,63 @@ export async function loadBet(id: string, viewerId: string | null = null) {
   }
 }
 
-export async function loadSeasonBoard() {
+export async function loadSeasonChoices() {
+  if (!(await databaseReady())) return [];
+  try {
+    const rows = await getDb().select().from(seasons).orderBy(desc(seasons.startsAt));
+    return rows.map((row) => ({
+      id: row.id,
+      name: row.name,
+      startsAt: row.startsAt.toISOString(),
+      endsAt: row.endsAt.toISOString(),
+    }));
+  } catch {
+    return [];
+  }
+}
+
+export async function loadSeasonBoard(seasonId?: string | null) {
   if (!(await databaseReady())) return null;
   try {
   await advanceDueMarkets(new Date());
   const db = getDb();
-  const seasonRows = await db.select().from(seasons).orderBy(desc(seasons.startsAt));
   const now = new Date();
-  const season =
-    seasonRows.find((row) => now >= row.startsAt && now < row.endsAt) ?? seasonRows[0] ?? null;
-  if (!season) return null;
+  const seasonRows = await db.select().from(seasons).orderBy(desc(seasons.startsAt));
+  const selected = seasonId ? seasonRows.find((row) => row.id === seasonId) ?? null : null;
   const memberRows = oneRowPerId(
     await db
       .select({ id: users.id, name: users.displayName, email: users.email, joinedAt: members.joinedAt })
       .from(members)
       .innerJoin(users, eq(users.id, members.userId)),
   );
-  const ledger = await db
-    .select()
-    .from(ledgerEntries)
-    .where(eq(ledgerEntries.seasonId, season.id))
-    .orderBy(asc(ledgerEntries.occurredAt));
+  const ledgerAll = await db.select().from(ledgerEntries).orderBy(asc(ledgerEntries.occurredAt));
+  const ledger = selected
+    ? ledgerAll.filter((entry) => entry.occurredAt >= selected.startsAt && entry.occurredAt < selected.endsAt)
+    : ledgerAll;
   const stakeRows = await db
     .select({ userId: stakes.userId, marketId: stakes.marketId, amount: stakes.amount, side: stakes.side })
     .from(stakes)
     .innerJoin(markets, eq(markets.id, stakes.marketId));
-  const marketRows = await db.select().from(markets);
+  const marketRowsAll = await db.select().from(markets);
+  const marketRows = selected ? marketRowsAll.filter((market) => market.seasonId === selected.id) : marketRowsAll;
+  const earliest = Math.min(
+    now.getTime(),
+    ...memberRows.map((member) => member.joinedAt.getTime()),
+    ...ledgerAll.map((entry) => entry.occurredAt.getTime()),
+  );
+  const origin = selected?.startsAt ?? new Date(earliest);
+  const horizon = selected?.endsAt ?? now;
   const weekMs = 7 * 24 * 60 * 60 * 1000;
-  const weekEnds = Array.from({ length: 8 }, (_, index) => new Date(season.startsAt.getTime() + (index + 1) * weekMs));
-  const marks = [season.startsAt, ...weekEnds];
+  const span = Math.max(horizon.getTime() - origin.getTime(), 0);
+  const weekCount = Math.min(16, Math.max(1, Math.ceil(span / weekMs)));
+  const weekEnds = Array.from({ length: weekCount }, (_, index) => new Date(origin.getTime() + (index + 1) * weekMs));
+  const marks = [origin, ...weekEnds];
   const weekLabels = ["Start", ...weekEnds.map((_, index) => `W${index + 1}`)];
   const series = memberRows.map((member) => ({
     id: member.id,
     name: nameOf(member.name, member.email),
     points: marks.map((mark, index) => {
-      const opens = index === 0 ? season.startsAt.getTime() : marks[index - 1].getTime();
+      const opens = index === 0 ? origin.getTime() : marks[index - 1].getTime();
       if (index > 0 && now.getTime() < opens) return null;
       const cutoff = Math.min(mark.getTime(), now.getTime());
       return ledger
@@ -412,7 +434,7 @@ export async function loadSeasonBoard() {
       const thisWeek = ledger
         .filter((entry) => entry.userId === member.id && entry.occurredAt >= weekStart && entry.occurredAt <= now)
         .reduce((sum, entry) => sum + entry.amount, 0);
-      const mine = resultsFor(member.id, marketRows, stakeRows, ledger);
+      const mine = resultsFor(member.id, marketRows, stakeRows, ledgerAll);
       const record = recordLine(mine);
       return {
         id: member.id,
@@ -441,7 +463,9 @@ export async function loadSeasonBoard() {
       .map((stake) => stake.userId),
   ).size;
   return {
-    season,
+    seasons: seasonRows.map((season) => ({ id: season.id, name: season.name })),
+    selectedId: selected?.id ?? null,
+    title: selected?.name ?? "All-time",
     series,
     weeks: weekLabels,
     standings,
@@ -452,7 +476,8 @@ export async function loadSeasonBoard() {
       weeklyActive: active,
       settled: settled.length,
     },
-    forfeit: season.forfeit,
+    forfeit: selected?.forfeit ?? null,
+    ended: Boolean(selected && selected.endsAt.getTime() <= now.getTime()),
   };
   } catch {
     return null;
@@ -534,32 +559,37 @@ export async function loadProfile(userId: string) {
   };
 }
 
-export async function loadArchive() {
-  if (!(await databaseReady())) return [];
+export async function loadArchive(seasonId?: string | null) {
+  if (!(await databaseReady())) return { rows: [], seasons: [] as { id: string; name: string }[] };
   try {
   await advanceDueMarkets(new Date());
   const db = getDb();
-  const rows = await db.select().from(markets).where(eq(markets.status, "settled")).orderBy(desc(markets.resolvesAt));
+  const seasonRows = await db.select({ id: seasons.id, name: seasons.name }).from(seasons).orderBy(desc(seasons.startsAt));
+  const settledRows = await db.select().from(markets).where(eq(markets.status, "settled")).orderBy(desc(markets.resolvesAt));
+  const rows = seasonId ? settledRows.filter((market) => market.seasonId === seasonId) : settledRows;
   const ledger = await db.select().from(ledgerEntries);
   const stakeRows = await db.select().from(stakes);
-  return rows.map((market) => ({
-    id: market.id,
-    question: market.question,
-    outcome: market.settledOutcome,
-    resolvesAt: market.resolvesAt.toISOString(),
-    lines: ledger
-      .filter((entry) => entry.marketId === market.id && (entry.kind === "payout" || entry.kind === "refund"))
-      .map((entry) => ({
-        userId: entry.userId,
-        amount: entry.amount,
-        kind: entry.kind,
-        stake: stakeRows
-          .filter((stake) => stake.marketId === market.id && stake.userId === entry.userId)
-          .reduce((sum, stake) => sum + stake.amount, 0),
-      })),
-  }));
+  return {
+    seasons: seasonRows,
+    rows: rows.map((market) => ({
+      id: market.id,
+      question: market.question,
+      outcome: market.settledOutcome,
+      resolvesAt: market.resolvesAt.toISOString(),
+      lines: ledger
+        .filter((entry) => entry.marketId === market.id && (entry.kind === "payout" || entry.kind === "refund"))
+        .map((entry) => ({
+          userId: entry.userId,
+          amount: entry.amount,
+          kind: entry.kind,
+          stake: stakeRows
+            .filter((stake) => stake.marketId === market.id && stake.userId === entry.userId)
+            .reduce((sum, stake) => sum + stake.amount, 0),
+        })),
+    })),
+  };
   } catch {
-    return [];
+    return { rows: [], seasons: [] };
   }
 }
 

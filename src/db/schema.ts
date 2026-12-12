@@ -72,9 +72,7 @@ export const markets = pgTable(
   "markets",
   {
     id: uuid("id").primaryKey().defaultRandom(),
-    seasonId: uuid("season_id")
-      .notNull()
-      .references(() => seasons.id),
+    seasonId: uuid("season_id").references(() => seasons.id),
     proposerId: uuid("proposer_id")
       .notNull()
       .references(() => users.id),
@@ -113,9 +111,7 @@ export const ledgerEntries = pgTable(
     userId: uuid("user_id")
       .notNull()
       .references(() => users.id),
-    seasonId: uuid("season_id")
-      .notNull()
-      .references(() => seasons.id),
+    seasonId: uuid("season_id").references(() => seasons.id),
     marketId: uuid("market_id").references(() => markets.id),
     amount: integer("amount").notNull(),
     kind: text("kind", {
@@ -138,9 +134,7 @@ export const stakes = pgTable(
     userId: uuid("user_id")
       .notNull()
       .references(() => users.id),
-    seasonId: uuid("season_id")
-      .notNull()
-      .references(() => seasons.id),
+    seasonId: uuid("season_id").references(() => seasons.id),
     side: text("side", { enum: ["yes", "no"] }).notNull(),
     amount: integer("amount").notNull(),
     createdAt: timestamptz("created_at").notNull().defaultNow(),
@@ -249,19 +243,16 @@ export const notifications = pgTable(
 
 export const bankrolls = pgView("bankrolls", {
   userId: uuid("user_id").notNull(),
-  seasonId: uuid("season_id").notNull(),
   bankroll: integer("bankroll").notNull(),
 }).existing();
 
 export const pointsAtRisk = pgView("points_at_risk", {
   userId: uuid("user_id").notNull(),
-  seasonId: uuid("season_id").notNull(),
   atRisk: integer("at_risk").notNull(),
 }).existing();
 
 export const netWorth = pgView("net_worth", {
   userId: uuid("user_id").notNull(),
-  seasonId: uuid("season_id").notNull(),
   bankroll: integer("bankroll").notNull(),
   atRisk: integer("at_risk").notNull(),
   netWorth: integer("net_worth").notNull(),
