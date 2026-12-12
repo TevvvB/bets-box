@@ -3,10 +3,6 @@
     {
       "path": "/api/cron/allowance",
       "schedule": "15 10 * * *"
-    },
-    {
-      "path": "/api/cron/step",
-      "schedule": "* * * * *"
     }
   ]
 }

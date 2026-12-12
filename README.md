@@ -30,7 +30,7 @@ Copy `.env.example` to `.env`.
 | `NEXT_PUBLIC_SUPABASE_ANON_KEY` | send magic links | Public |
 | `DATABASE_URL` | ledger, seasons, invites | Server only. Role must bypass RLS. On Vercel use the Supabase pooler (port 6543). The app sets `prepare: false` |
 | `DIRECT_URL` | migrations, optional | Direct Postgres URL (port 5432) when `DATABASE_URL` is a transaction pooler. `db:migrate` prefers this |
-| `CRON_SECRET` | the allowance cron | `GET /api/cron/allowance` requires `Authorization: Bearer <secret>` |
+| `CRON_SECRET` | allowance and lifecycle crons | `Authorization: Bearer <secret>` on `GET /api/cron/allowance` and `GET /api/cron/step` |
 | `NEXT_PUBLIC_SITE_URL` | magic-link redirect | No trailing slash, e.g. `https://bets.example.com` |
 | `BOOTSTRAP_ADMIN_EMAILS` | first admin | Comma-separated. First sign-in with no membership becomes admin |
 | `SUPABASE_SERVICE_ROLE_KEY` | later admin APIs | Provision it now. M1 does not read it. Never send it to the browser |
@@ -64,7 +64,7 @@ There is no password form. Sign-in is email OTP only.
    - `NEXT_PUBLIC_SITE_URL`: the production origin.
    - `CRON_SECRET`: a long random string. Vercel Cron sends it as a bearer token.
    - `BOOTSTRAP_ADMIN_EMAILS`: your email.
-4. **Deploy.** `vercel.json` calls `/api/cron/allowance` daily at 10:15 UTC, which is after Monday 00:00 in both EST and EDT. The job is idempotent, so the other six days insert nothing. A daily cron is enough. `npm run allowance` does the same thing from a laptop.
+4. **Deploy.** `vercel.json` calls `/api/cron/allowance` once a day at 10:15 UTC, which is after Monday 00:00 in both EST and EDT. The job is idempotent, so the other six days insert nothing. Hobby plans cannot run a per-minute cron, so the lifecycle clock is `scripts/supabase-cron.sql`: after the site has a URL, run that SQL in Supabase so pg_cron calls `GET /api/cron/step` every minute with the same bearer token.
 5. **Sign in once** with the bootstrap email. You become the admin. Open `/admin`, create an invite link, and create the season. The start time is read as America/New_York. The season lasts 8 weeks. Each member gets 1,000 pts, then +100 on later Mondays.
 
 ## Time
@@ -75,4 +75,4 @@ Season boundaries and the Monday allowance use `America/New_York`. Bet windows i
 
 Included: invite link, magic link, Drizzle schema and SQL migration with RLS, seasons, append-only ledger, bankroll view, allowance job, nav, and an empty feed.
 
-Not included yet: creating or staking a bet, the lifecycle cron, judges, charts. Those are M2–M6 in SPEC.md.
+`/dev-login` exists only when `NODE_ENV` is not `production`. A production build returns 404 for it and does not read seeded rows. The first sign-in by an address in `BOOTSTRAP_ADMIN_EMAILS` becomes the league admin and can open the first season and invite from `/admin`.

@@ -19,10 +19,24 @@ end $$;
 
 create schema if not exists auth;
 
-create table if not exists auth.users (
-  id uuid primary key,
-  email text
-);
+-- Hosted Supabase already owns auth.users and does not grant CREATE there.
+-- Local Postgres has no auth schema, so create the stub only when it is missing.
+do $$
+begin
+  if not exists (
+    select 1
+    from information_schema.tables
+    where table_schema = 'auth' and table_name = 'users'
+  ) then
+    create table auth.users (
+      id uuid primary key,
+      email text
+    );
+  end if;
+exception
+  when insufficient_privilege then
+    raise notice 'Skipping auth.users; the hosted auth schema already owns it.';
+end $$;
 
 do $$
 begin

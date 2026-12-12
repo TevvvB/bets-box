@@ -15,7 +15,7 @@ Points only. No real money, no cash-out, no payments.
 | Writes | Server actions and route handlers call Drizzle inside a transaction. `DATABASE_URL` is the Postgres role that bypasses RLS (Supabase `postgres` user). Server actions are the authorization boundary |
 | Reads from the client | Supabase anon key, PostgREST, and Realtime, constrained by RLS |
 | Time | Every season boundary, Monday allowance, and bet deadline is interpreted in `America/New_York`. Instants are stored as `timestamptz` |
-| Jobs | Vercel Cron calls `GET /api/cron/allowance` daily. The handler is idempotent. M3 adds a once-a-minute deadline job |
+| Jobs | Vercel Cron calls `GET /api/cron/allowance` once a day. The handler is idempotent. The once-a-minute deadline job is `GET /api/cron/step`, scheduled by Supabase pg_cron because Hobby cron cannot run every minute |
 | Charts (later) | visx for odds history, season race, and sparklines. d3-force for stake bubbles. Motion for the pool bar |
 
 M1 runs with env placeholders. Auth and the ledger need a Supabase project (hosted, or the Supabase CLI local stack, which needs Docker). Unit tests do not need a database.
