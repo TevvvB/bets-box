@@ -1,14 +1,14 @@
 import "server-only";
 import { and, asc, desc, eq, sql } from "drizzle-orm";
+import { alias } from "drizzle-orm/pg-core";
 import type { Outcome, Side } from "@/domain/payout";
-import { type TimePeriod } from "@/domain/period";
+import { presentFeedCard, type FeedSnapshotCard } from "@/domain/feed";
 import { redactAuditActor, stakesArePublic, visibleStake } from "@/domain/privacy";
 import { countSentimentVotes } from "@/domain/sentiment";
 import { oneRowPerId } from "@/domain/rows";
 import { bestCall, headToHead, recordLine, worstBeat, type UserBetResult } from "@/domain/profile-stats";
 import type { MarketStatus } from "@/domain/step";
 import { stakingClosesAt } from "@/domain/step";
-import type { FeedCard as FeedCardView } from "@/components/feed-card";
 import { getDb } from "@/db/client";
 import {
   comments,
@@ -26,15 +26,6 @@ import {
 } from "@/db/schema";
 import { advanceDueMarkets } from "@/server/lifecycle";
 
-export type FeedCard = FeedCardView & {
-  status: MarketStatus;
-  entryClosesAt: string;
-  resolvesAt: string;
-  createdAt: string;
-  hasTaker: boolean;
-  closesAt: string;
-};
-
 function nameOf(displayName: string | null, email: string) {
   return displayName || email.split("@")[0] || "Friend";
 }
@@ -45,118 +36,92 @@ async function databaseReady() {
   return Boolean(process.env.DATABASE_URL);
 }
 
-export async function loadFeed(tab: string, viewerId: string | null = null, period: string | null = null): Promise<FeedCard[]> {
+/** One read of every non-cancelled market. Tabs filter this in the browser. */
+export async function loadFeedSnapshot(viewerId: string | null): Promise<FeedSnapshotCard[]> {
   if (!(await databaseReady())) return [];
   try {
-  await advanceDueMarkets(new Date());
-  const db = getDb();
-  const rows = await db
-    .select({
-      id: markets.id,
-      question: markets.question,
-      category: markets.category,
-      status: markets.status,
-      proposerSide: markets.proposerSide,
-      entryClosesAt: markets.entryClosesAt,
-      resolvesAt: markets.resolvesAt,
-      createdAt: markets.createdAt,
-      needsJudge: markets.needsJudge,
-      judgeStatus: markets.judgeStatus,
-      settledOutcome: markets.settledOutcome,
-      proposerName: users.displayName,
-      proposerEmail: users.email,
-      judgeName: users.displayName,
-    })
-    .from(markets)
-    .innerJoin(users, eq(users.id, markets.proposerId));
-  const judgeRows = await db
-    .select({ id: markets.id, name: users.displayName, email: users.email, status: markets.judgeStatus })
-    .from(markets)
-    .innerJoin(users, eq(users.id, markets.judgeUserId));
-  const judgeById = new Map(judgeRows.map((row) => [row.id, row]));
-  const stakeRows = await db
-    .select({
-      marketId: stakes.marketId,
-      userId: stakes.userId,
-      side: stakes.side,
-      amount: stakes.amount,
-      name: users.displayName,
-      email: users.email,
-      createdAt: stakes.createdAt,
-    })
-    .from(stakes)
-    .innerJoin(users, eq(users.id, stakes.userId));
+    const db = getDb();
+    const proposer = alias(users, "proposer");
+    const judge = alias(users, "judge");
+    const rows = await db
+      .select({
+        id: markets.id,
+        question: markets.question,
+        category: markets.category,
+        status: markets.status,
+        proposerSide: markets.proposerSide,
+        entryClosesAt: markets.entryClosesAt,
+        resolvesAt: markets.resolvesAt,
+        createdAt: markets.createdAt,
+        needsJudge: markets.needsJudge,
+        judgeStatus: markets.judgeStatus,
+        settledOutcome: markets.settledOutcome,
+        proposerName: proposer.displayName,
+        proposerEmail: proposer.email,
+        judgeName: judge.displayName,
+        judgeEmail: judge.email,
+      })
+      .from(markets)
+      .innerJoin(proposer, eq(proposer.id, markets.proposerId))
+      .leftJoin(judge, eq(judge.id, markets.judgeUserId));
+    const stakeRows = await db
+      .select({
+        marketId: stakes.marketId,
+        userId: stakes.userId,
+        side: stakes.side,
+        amount: stakes.amount,
+        name: users.displayName,
+        email: users.email,
+        createdAt: stakes.createdAt,
+      })
+      .from(stakes)
+      .innerJoin(users, eq(users.id, stakes.userId));
 
-  const cards: FeedCard[] = oneRowPerId(rows).map((row) => {
-    const mine = stakeRows.filter((stake) => stake.marketId === row.id);
-    const byUser = new Map<string, { id: string; name: string; side: Side; amount: number; at: Date }>();
-    for (const stake of mine) {
-      const current = byUser.get(stake.userId);
-      if (!current) {
-        byUser.set(stake.userId, {
-          id: stake.userId,
-          name: nameOf(stake.name, stake.email),
-          side: stake.side as Side,
-          amount: stake.amount,
-          at: stake.createdAt,
+    return oneRowPerId(rows)
+      .filter((row) => row.status !== "cancelled")
+      .map((row) => {
+        const mine = stakeRows.filter((stake) => stake.marketId === row.id);
+        const byUser = new Map<string, { id: string; name: string; side: Side; amount: number; at: Date }>();
+        for (const stake of mine) {
+          const current = byUser.get(stake.userId);
+          if (!current) {
+            byUser.set(stake.userId, {
+              id: stake.userId,
+              name: nameOf(stake.name, stake.email),
+              side: stake.side as Side,
+              amount: stake.amount,
+              at: stake.createdAt,
+            });
+          } else current.amount += stake.amount;
+        }
+        const grouped = [...byUser.values()];
+        const opposite = mine
+          .filter((stake) => stake.side !== row.proposerSide)
+          .sort((a, b) => a.createdAt.getTime() - b.createdAt.getTime());
+        const closes = stakingClosesAt({
+          entryClosesAt: row.entryClosesAt,
+          resolvesAt: row.resolvesAt,
+          firstTakerAt: opposite[0]?.createdAt ?? null,
         });
-      } else {
-        current.amount += stake.amount;
-      }
-    }
-    const stakers = [...byUser.values()];
-    const yesPool = stakers.filter((staker) => staker.side === "yes").reduce((sum, staker) => sum + staker.amount, 0);
-    const noPool = stakers.filter((staker) => staker.side === "no").reduce((sum, staker) => sum + staker.amount, 0);
-    const opposite = mine
-      .filter((stake) => stake.side !== row.proposerSide)
-      .sort((a, b) => a.createdAt.getTime() - b.createdAt.getTime());
-    const closes = stakingClosesAt({
-      entryClosesAt: row.entryClosesAt,
-      resolvesAt: row.resolvesAt,
-      firstTakerAt: opposite[0]?.createdAt ?? null,
-    });
-    const judge = judgeById.get(row.id);
-    const revealed = stakesArePublic(row.status, row.settledOutcome);
-    const named = stakers.filter((staker) => revealed || staker.id === viewerId);
-    return {
-      id: row.id,
-      question: row.question,
-      category: row.category,
-      status: row.status,
-      proposerName: nameOf(row.proposerName, row.proposerEmail),
-      entryClosesAt: row.entryClosesAt.toISOString(),
-      resolvesAt: row.resolvesAt.toISOString(),
-      createdAt: row.createdAt.toISOString(),
-      yesPool,
-      noPool,
-      stakers: named.map(({ id, name, side, amount }) => ({ id, name, side, amount })),
-      stakerCount: stakers.length,
-      youStaked: viewerId !== null && stakers.some((staker) => staker.id === viewerId),
-      namesPublic: revealed,
-      needsJudge: row.needsJudge && row.judgeStatus !== "accepted",
-      hasTaker: opposite.length > 0,
-      judgeName: judge && judge.status === "accepted" ? nameOf(judge.name, judge.email) : null,
-      closesAt: closes.toISOString(),
-    };
-  });
-
-  const periods = new Set<TimePeriod>(["This week", "This month", "Season-long", "Long-term"]);
-  const visible = cards.filter((card) => card.status !== "cancelled" && (!period || !periods.has(period as TimePeriod) || card.category === period));
-  if (tab === "hot") return [...visible].sort((a, b) => b.yesPool + b.noPool - (a.yesPool + a.noPool));
-  if (tab === "new") return [...visible].sort((a, b) => b.createdAt.localeCompare(a.createdAt));
-  if (tab === "taker") {
-    return visible
-      .filter((card) => !card.hasTaker && (card.status === "open" || card.status === "grace"))
-      .sort((a, b) => a.closesAt.localeCompare(b.closesAt));
-  }
-  if (tab === "judge") {
-    return visible
-      .filter((card) => card.needsJudge && card.status !== "settled")
-      .sort((a, b) => a.closesAt.localeCompare(b.closesAt));
-  }
-  return visible
-    .filter((card) => card.status === "open" || card.status === "grace" || card.status === "locked")
-    .sort((a, b) => a.closesAt.localeCompare(b.closesAt));
+        return presentFeedCard({
+          id: row.id,
+          question: row.question,
+          category: row.category,
+          status: row.status,
+          proposerName: nameOf(row.proposerName, row.proposerEmail),
+          yesPool: grouped.filter((staker) => staker.side === "yes").reduce((sum, staker) => sum + staker.amount, 0),
+          noPool: grouped.filter((staker) => staker.side === "no").reduce((sum, staker) => sum + staker.amount, 0),
+          stakers: grouped.map(({ id, name, side, amount }) => ({ id, name, side, amount })),
+          namesPublic: stakesArePublic(row.status, row.settledOutcome),
+          viewerId,
+          needsJudge: row.needsJudge && row.judgeStatus !== "accepted",
+          hasTaker: opposite.length > 0,
+          judgeName:
+            row.judgeStatus === "accepted" && row.judgeEmail ? nameOf(row.judgeName, row.judgeEmail) : null,
+          closesAt: closes.toISOString(),
+          createdAt: row.createdAt.toISOString(),
+        });
+      });
   } catch {
     return [];
   }

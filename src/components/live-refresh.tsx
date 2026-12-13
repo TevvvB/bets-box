@@ -6,8 +6,18 @@ import { useEffect } from "react";
 export function LiveRefresh() {
   const router = useRouter();
   useEffect(() => {
-    const timer = window.setInterval(() => router.refresh(), 4000);
-    return () => window.clearInterval(timer);
+    const refresh = () => {
+      if (document.visibilityState === "hidden") return;
+      router.refresh();
+    };
+    window.addEventListener("focus", refresh);
+    document.addEventListener("visibilitychange", refresh);
+    const timer = window.setInterval(refresh, 20_000);
+    return () => {
+      window.removeEventListener("focus", refresh);
+      document.removeEventListener("visibilitychange", refresh);
+      window.clearInterval(timer);
+    };
   }, [router]);
   return null;
 }

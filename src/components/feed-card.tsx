@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import type { Side } from "@/domain/payout";
 import { PoolBar, yesShare } from "./pool-bar";
 
@@ -13,7 +14,7 @@ export type FeedCard = {
   yesPool: number;
   noPool: number;
   stakers: { id: string; name: string; side: Side; amount: number }[];
-  stakerCount: number;
+  stakerCount?: number;
   youStaked: boolean;
   namesPublic: boolean;
   needsJudge: boolean;
@@ -21,8 +22,13 @@ export type FeedCard = {
 };
 
 export function BetCard({ bet }: { bet: FeedCard }) {
+  const router = useRouter();
   const share = Math.round(yesShare(bet.yesPool, bet.noPool) * 100);
   const pool = bet.yesPool + bet.noPool;
+  const count = bet.stakerCount ?? bet.stakers.length;
+  const prefetch = () => {
+    if (bet.id !== "preview") router.prefetch(`/bets/${bet.id}`);
+  };
   const className = "link block rounded-3xl border border-line bg-paper-2 p-5 shadow-[0_16px_40px_-32px_rgba(26,23,20,0.9)]";
   const body = (
     <>
@@ -36,7 +42,7 @@ export function BetCard({ bet }: { bet: FeedCard }) {
         <PoolBar yes={bet.yesPool} no={bet.noPool} />
         <div className="mt-2 flex justify-between font-mono text-xs text-muted">
           <span>Yes {share}%</span>
-          <span>{pool} pts · {bet.stakers.length} stakers</span>
+          <span>{pool} pts · {count} {count === 1 ? "staker" : "stakers"}</span>
           <span>No {100 - share}%</span>
         </div>
       </div>
@@ -51,13 +57,20 @@ export function BetCard({ bet }: { bet: FeedCard }) {
                 {staker.name.slice(0, 1).toUpperCase()}
               </span>
             ))
-          : <span>{bet.stakerCount} stakers{bet.youStaked ? " · you are in" : ""}. Names stay hidden until it settles.</span>}
+          : <span>{count} {count === 1 ? "staker" : "stakers"}{bet.youStaked ? " · you are in" : ""}. Names stay hidden until it settles.</span>}
       </div>
     </>
   );
   if (bet.id === "preview") return <article className={className}>{body}</article>;
   return (
-    <Link href={`/bets/${bet.id}`} className={className}>
+    <Link
+      href={`/bets/${bet.id}`}
+      className={className}
+      prefetch={false}
+      onMouseEnter={prefetch}
+      onFocus={prefetch}
+      onTouchStart={prefetch}
+    >
       {body}
     </Link>
   );

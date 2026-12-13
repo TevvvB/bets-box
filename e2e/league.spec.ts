@@ -67,6 +67,19 @@ test("friends league with no season", async ({ browser }) => {
     await blairPage.getByRole("button", { name: "Join" }).click();
     await blairPage.waitForURL("/");
     await expect(blairPage.getByText(question)).toBeVisible();
+    const duringSwitch: string[] = [];
+    const onRequest = (request: { url: () => string; headers: () => { [key: string]: string } }) => {
+      const url = request.url();
+      if (url.includes("tab=") || url.includes("_rsc") || request.headers()["rsc"]) duringSwitch.push(url);
+    };
+    blairPage.on("request", onRequest);
+    await blairPage.getByRole("button", { name: "Hot" }).click();
+    await expect(blairPage.getByRole("button", { name: "Hot" })).toHaveAttribute("aria-current", "page");
+    await blairPage.waitForTimeout(300);
+    blairPage.off("request", onRequest);
+    expect(duringSwitch, "tab switch should not ask the server").toEqual([]);
+    expect(new URL(blairPage.url()).searchParams.get("tab")).toBe("hot");
+    await expect(blairPage.getByText(question)).toBeVisible();
     await blairPage.screenshot({ path: `${shots}/e2e-05-blair-sees-bet.png` });
     await blair.close();
   });

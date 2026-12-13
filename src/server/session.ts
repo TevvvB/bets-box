@@ -1,6 +1,7 @@
 import { createHash, randomBytes } from "node:crypto";
 import { and, eq, gt, isNull, lt, or, sql } from "drizzle-orm";
 import { cookies } from "next/headers";
+import { cache } from "react";
 import { nameToStore } from "@/domain/google-auth";
 import { activeSeason } from "@/domain/time";
 import type { DbTx } from "@/db/client";
@@ -76,7 +77,7 @@ export async function loadViewerById(userId: string): Promise<Viewer | null> {
   }
 }
 
-export async function getViewer(): Promise<Viewer | null> {
+export const getViewer = cache(async (): Promise<Viewer | null> => {
   const cookieStore = await cookies();
   if (isDevAuthEnabled() && isDatabaseConfigured()) {
     const devId = cookieStore.get(DEV_USER_COOKIE)?.value;
@@ -142,7 +143,7 @@ export async function getViewer(): Promise<Viewer | null> {
   } catch {
     return null;
   }
-}
+});
 
 export type InviteResult = "none" | "joined" | "invalid";
 
