@@ -72,7 +72,9 @@ async function HeaderBars() {
           <span className="shrink-0 rounded-full bg-ink px-2.5 py-1 font-mono text-xs text-paper">
             {formatPoints(viewer.bankroll)}
           </span>
-        ) : null}
+        ) : (
+          <Link href="/login" className="shrink-0 text-sm text-muted">Sign in</Link>
+        )}
       </div>
       </header>
       <MobileNav
@@ -92,15 +94,16 @@ function DesktopAuth({ viewer, label }: { viewer: Viewer | null; label: string |
   if (!viewer) {
     return (
       <>
-        <Link href="/login" className="link font-medium">Sign in</Link>
-        {isDevAuthEnabled() ? <Link href="/dev-login" className="link font-medium text-no">Dev sign-in</Link> : null}
+        <Link href="/login?next=/bets/new" className="button px-4 py-2">Make a bet</Link>
+        <Link href="/login" className="text-sm text-muted">Sign in</Link>
+        {isDevAuthEnabled() ? <Link href="/dev-login" className="text-sm text-no">Dev</Link> : null}
       </>
     );
   }
   return (
     <div className="flex flex-wrap items-center gap-2">
       <Link href="/notifications" className="link font-medium">Alerts</Link>
-      {viewer.role ? <Link href="/bets/new" className="link font-medium">New bet</Link> : null}
+      {viewer.role ? <Link href="/bets/new" className="button px-4 py-2">New bet</Link> : null}
       {viewer.role === "admin" ? <Link href="/admin" className="link font-medium">Desk</Link> : null}
       <span className="text-muted">{label}</span>
       {viewer.bankroll !== null ? (

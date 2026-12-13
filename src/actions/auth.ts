@@ -3,10 +3,11 @@
 import "server-only";
 import { cookies, headers } from "next/headers";
 import { redirect, unstable_rethrow } from "next/navigation";
+import { safeNextPath } from "@/domain/google-auth";
 import { isDevAuthEnabled, isSupabaseConfigured, siteOrigin } from "@/lib/env";
 import { cleanDisplayName } from "@/lib/names";
 import { createClient } from "@/lib/supabase/server";
-import { DEV_USER_COOKIE, displayNameIsTaken, INVITE_COOKIE } from "@/server/session";
+import { DEV_USER_COOKIE, displayNameIsTaken, INVITE_COOKIE, NEXT_COOKIE } from "@/server/session";
 
 export type AuthFormState = {
   error?: string;
@@ -29,8 +30,11 @@ export async function signInWithGoogle(
     return { error: "Google sign-in isn't available yet. Ask the league admin to turn on Google." };
   }
   const inviteCode = String(formData.get("inviteCode") ?? "").trim();
+  const nextPath = safeNextPath(String(formData.get("next") ?? ""));
   const cookieStore = await cookies();
   if (inviteCode) cookieStore.set(INVITE_COOKIE, inviteCode, cookieOptions);
+  if (nextPath) cookieStore.set(NEXT_COOKIE, nextPath, cookieOptions);
+  else cookieStore.delete(NEXT_COOKIE);
   // siteOrigin prefers NEXT_PUBLIC_SITE_URL, then the request origin.
   const redirectTo = `${siteOrigin(await headers())}/auth/callback`;
   try {

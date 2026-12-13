@@ -38,6 +38,7 @@ async function FeedBody({
         initialTab={tab ?? "closing"}
         initialPeriod={period ?? ""}
         signedIn={Boolean(viewer?.role)}
+        bankroll={viewer?.bankroll ?? null}
       />
     </>
   );

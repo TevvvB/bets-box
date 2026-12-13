@@ -2,8 +2,10 @@
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
+import { useState } from "react";
 import type { Side } from "@/domain/payout";
 import { PoolBar, yesShare } from "./pool-bar";
+import { StakeSheet } from "./stake-sheet";
 
 export type FeedCard = {
   id: string;
@@ -19,17 +21,29 @@ export type FeedCard = {
   namesPublic: boolean;
   needsJudge: boolean;
   judgeName: string | null;
+  yourStake?: { side: Side; amount: number } | null;
 };
 
-export function BetCard({ bet }: { bet: FeedCard }) {
+export function BetCard({
+  bet,
+  signedIn = false,
+  bankroll = null,
+  onStaked,
+}: {
+  bet: FeedCard;
+  signedIn?: boolean;
+  bankroll?: number | null;
+  onStaked?: () => void;
+}) {
   const router = useRouter();
+  const [sheet, setSheet] = useState(false);
   const share = Math.round(yesShare(bet.yesPool, bet.noPool) * 100);
   const pool = bet.yesPool + bet.noPool;
   const count = bet.stakerCount ?? bet.stakers.length;
   const prefetch = () => {
     if (bet.id !== "preview") router.prefetch(`/bets/${bet.id}`);
   };
-  const className = "link block rounded-3xl border border-line bg-paper-2 p-5 shadow-[0_16px_40px_-32px_rgba(26,23,20,0.9)]";
+  const className = "block rounded-3xl border border-line bg-paper-2 p-5 shadow-[0_16px_40px_-32px_rgba(26,23,20,0.9)]";
   const body = (
     <>
       <div className="flex items-center justify-between gap-3 text-xs text-muted">
@@ -61,17 +75,36 @@ export function BetCard({ bet }: { bet: FeedCard }) {
       </div>
     </>
   );
-  if (bet.id === "preview") return <article className={className}>{body}</article>;
+  const canStake = bet.status === "open" || bet.status === "grace" || bet.id === "preview";
+  const stakeButton = canStake ? (
+    <button type="button" className="button mt-4 w-full" onClick={() => setSheet(true)}>
+      {bet.yourStake ? "Raise" : "Bet"}
+    </button>
+  ) : null;
+  if (bet.id === "preview") return <article className={className}>{body}{stakeButton}</article>;
   return (
-    <Link
-      href={`/bets/${bet.id}`}
-      className={className}
-      prefetch={false}
-      onMouseEnter={prefetch}
-      onFocus={prefetch}
-      onTouchStart={prefetch}
-    >
-      {body}
-    </Link>
+    <article className={className}>
+      <Link
+        href={`/bets/${bet.id}`}
+        className="block"
+        prefetch={false}
+        onMouseEnter={prefetch}
+        onFocus={prefetch}
+        onTouchStart={prefetch}
+      >
+        {body}
+      </Link>
+      {stakeButton}
+      <StakeSheet
+        marketId={bet.id}
+        question={bet.question}
+        open={sheet}
+        onClose={() => setSheet(false)}
+        signedIn={signedIn}
+        bankroll={bankroll}
+        yourStake={bet.yourStake ?? null}
+        onStaked={() => onStaked?.()}
+      />
+    </article>
   );
 }

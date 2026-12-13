@@ -10,10 +10,9 @@ export default function InvitePage({ params }: { params: Promise<{ code: string 
     <main className="mx-auto grid w-full max-w-5xl gap-8 px-4 py-10 md:grid-cols-2 md:items-center">
       <div>
         <p className="font-mono text-xs uppercase tracking-[0.18em] text-muted">Invite</p>
-        <h1 className="mt-2 text-4xl font-semibold tracking-tight">You&apos;re in the group.</h1>
+        <h1 className="mt-2 text-4xl font-semibold tracking-tight">Join the bets.</h1>
         <p className="mt-3 max-w-md text-sm leading-6 text-muted">
-          Sign in with Google in this browser. The invite stays attached to you, so a new account
-          joins the league.
+          Continue with Google in this browser. The invite stays attached, then you land on the board.
         </p>
       </div>
       <section className="rounded-3xl border border-line bg-paper-2 p-6">
@@ -38,7 +37,7 @@ async function InviteForm({ params }: { params: Promise<{ code: string }> }) {
   const { code } = await params;
   return (
     <>
-      <GoogleSignIn inviteCode={code} />
+      <GoogleSignIn inviteCode={code} next="/" label="Continue with Google" />
     </>
   );
 }

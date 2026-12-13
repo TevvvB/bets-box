@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { useEffect, useState, useTransition } from "react";
 import { filterFeed, type FeedSnapshotCard } from "@/domain/feed";
 import { BetCard } from "./feed-card";
@@ -57,11 +58,13 @@ export function FeedBoard({
   initialTab,
   initialPeriod,
   signedIn,
+  bankroll = null,
 }: {
   cards: FeedSnapshotCard[];
   initialTab: string;
   initialPeriod: string;
   signedIn: boolean;
+  bankroll?: number | null;
 }) {
   const [cards, setCards] = useState(initialCards);
   const [tab, setTab] = useState(TABS.some((item) => item.id === initialTab) ? initialTab : "closing");
@@ -154,11 +157,19 @@ export function FeedBoard({
         ))}
       </nav>
       {shown.length === 0 ? (
-        <EmptyBoard />
+        <EmptyBoard signedIn={signedIn} leagueEmpty={cards.length === 0} />
       ) : (
         <div className="grid gap-4">
           {shown.map((card) => (
-            <BetCard key={card.id} bet={card} />
+            <BetCard
+              key={card.id}
+              bet={card}
+              signedIn={signedIn}
+              bankroll={bankroll}
+              onStaked={() => {
+                void refreshFeed().then(setCards);
+              }}
+            />
           ))}
         </div>
       )}
@@ -166,13 +177,21 @@ export function FeedBoard({
   );
 }
 
-function EmptyBoard() {
+function EmptyBoard({ signedIn, leagueEmpty }: { signedIn: boolean; leagueEmpty: boolean }) {
+  if (!leagueEmpty) {
+    return <p className="text-sm text-muted">Nothing in this view.</p>;
+  }
   return (
     <section className="rounded-3xl border border-line bg-paper-2 p-6">
       <h2 className="text-xl font-semibold tracking-tight">The board is clear</h2>
       <p className="mt-2 max-w-xl text-sm leading-6 text-muted">
-        When a bet is proposed it lands here as one pool bar. Blue is Yes, coral is No, and the split is the odds.
+        Blue is Yes, coral is No, and the split is the odds.
       </p>
+      {signedIn ? (
+        <Link href="/bets/new" className="button mt-4">Make the first bet</Link>
+      ) : (
+        <Link href="/login?next=/bets/new" className="button mt-4">Make a bet</Link>
+      )}
     </section>
   );
 }

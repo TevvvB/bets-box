@@ -5,6 +5,7 @@ import {
   nameToStore,
   needsDisplayNamePrompt,
   oauthErrorMessage,
+  safeNextPath,
 } from "@/domain/google-auth";
 import { siteOrigin } from "@/lib/env";
 
@@ -33,6 +34,13 @@ describe("Google sign-in", () => {
   it("asks for another name only when the account still has none", () => {
     expect(needsDisplayNamePrompt({ hasDisplayName: false })).toBe(true);
     expect(needsDisplayNamePrompt({ hasDisplayName: true })).toBe(false);
+  });
+
+  it("keeps an in-app next path and drops an off-site one", () => {
+    expect(safeNextPath("/bets/new")).toBe("/bets/new");
+    expect(safeNextPath("/bets/abc?x=1")).toBe("/bets/abc?x=1");
+    expect(safeNextPath("https://evil.example")).toBeNull();
+    expect(safeNextPath("//evil.example")).toBeNull();
   });
 
   it("turns a provider failure into a friendly login message", () => {

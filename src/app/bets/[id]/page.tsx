@@ -62,6 +62,23 @@ async function BetDetail({ params }: { params: Promise<{ id: string }> }) {
         <h1 className="mt-2 text-3xl font-semibold tracking-tight">{bet.market.question}</h1>
         <p className="mt-1 text-sm text-muted">Proposed by {bet.market.proposerName}</p>
       </div>
+      {viewer?.role && (bet.market.status === "open" || bet.market.status === "grace") ? (
+        <section className="rounded-3xl border border-line bg-paper-2 p-5">
+          <h2 className="text-lg font-semibold">Your stake</h2>
+          <p className="mt-1 font-mono text-sm text-muted">{viewer.bankroll === null ? "" : `${viewer.bankroll.toLocaleString("en-US")} pts in your bankroll`}</p>
+          <div className="mt-3">
+            <StakeForm
+              marketId={id}
+              side={mine?.side ?? null}
+              raising={Boolean(mine)}
+              canYes={!mine || mine.side === "yes"}
+              canNo={!mine || mine.side === "no"}
+            />
+          </div>
+        </section>
+      ) : !viewer?.role && (bet.market.status === "open" || bet.market.status === "grace") ? (
+        <Link href={`/login?next=${encodeURIComponent(`/bets/${id}`)}`} className="button w-full">Bet on this</Link>
+      ) : null}
       <section className="rounded-3xl border border-line bg-paper-2 p-5">
         <div className="flex items-end justify-between">
           <p className="font-mono text-4xl font-semibold text-yes">{share}%</p>
@@ -90,27 +107,13 @@ async function BetDetail({ params }: { params: Promise<{ id: string }> }) {
         now={new Date().toISOString()}
       />
       {viewer?.role && (bet.market.status === "open" || bet.market.status === "grace") ? (
-        <section className="rounded-3xl border border-line bg-paper-2 p-5">
-          <h2 className="text-lg font-semibold">Your stake</h2>
-          <div className="mt-3">
-            <StakeForm
-              marketId={id}
-              side={mine?.side ?? null}
-              raising={Boolean(mine)}
-              canYes={!mine || mine.side === "yes"}
-              canNo={!mine || mine.side === "no"}
-            />
-          </div>
-          <div className="mt-4">
-            <PayoutSlider
-              yesPool={yes}
-              noPool={no}
-              side={mine?.side ?? bet.market.proposerSide}
-              existing={mine?.amount ?? 0}
-              maxAdd={maxAdd}
-            />
-          </div>
-        </section>
+        <PayoutSlider
+          yesPool={yes}
+          noPool={no}
+          side={mine?.side ?? bet.market.proposerSide}
+          existing={mine?.amount ?? 0}
+          maxAdd={maxAdd}
+        />
       ) : null}
       {bet.odds.length > 1 ? (
         <section>

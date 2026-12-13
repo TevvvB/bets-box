@@ -56,8 +56,9 @@ export function MobileNav(props: MobileNavProps) {
                 <span className="text-[10px] font-semibold leading-none">New bet</span>
               </Link>
             ) : (
-              <Link href="/login" className={centerClass(path.startsWith("/login"))}>
-                <span className="text-[11px] font-semibold leading-tight">Sign in</span>
+              <Link href="/login?next=/bets/new" className={centerClass(false)} aria-label="Make a bet">
+                <PlusIcon />
+                <span className="text-[10px] font-semibold leading-none">Bet</span>
               </Link>
             )}
           </li>
@@ -98,7 +99,7 @@ export function MobileNav(props: MobileNavProps) {
               ) : null}
               <li><SheetLink href="/archive">Archive</SheetLink></li>
               {props.isAdmin ? <li><SheetLink href="/admin">Desk</SheetLink></li> : null}
-              {!props.signedIn ? <li><SheetLink href="/login">Sign in with Google</SheetLink></li> : null}
+              {!props.signedIn ? <li><SheetLink href="/login">Sign in</SheetLink></li> : null}
               {!props.signedIn && props.devAuth ? <li><SheetLink href="/dev-login">Local dev sign-in</SheetLink></li> : null}
             </ul>
             {props.signedIn ? (

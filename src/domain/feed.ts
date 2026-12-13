@@ -20,6 +20,7 @@ export type FeedSnapshotCard = {
   judgeName: string | null;
   closesAt: string;
   createdAt: string;
+  yourStake: { side: Side; amount: number } | null;
 };
 
 const PERIODS = new Set(["This week", "This month", "Season-long", "Long-term"]);
@@ -42,6 +43,8 @@ export function presentFeedCard(input: {
   createdAt: string;
 }): FeedSnapshotCard {
   const visible = input.namesPublic ? input.stakers : input.stakers.filter((staker) => staker.id === input.viewerId);
+  const yours = input.viewerId ? input.stakers.filter((staker) => staker.id === input.viewerId) : [];
+  const yourAmount = yours.reduce((sum, staker) => sum + staker.amount, 0);
   return {
     id: input.id,
     question: input.question,
@@ -59,6 +62,7 @@ export function presentFeedCard(input: {
     judgeName: input.judgeName,
     closesAt: input.closesAt,
     createdAt: input.createdAt,
+    yourStake: yours[0] && yourAmount > 0 ? { side: yours[0].side, amount: yourAmount } : null,
   };
 }
 

@@ -27,12 +27,13 @@ test("friends league with no season", async ({ browser }) => {
     await adaPage.goto("/dev-login");
     await adaPage.getByRole("button", { name: "Ada", exact: true }).click();
     await adaPage.waitForURL("/");
-    await adaPage.goto("/bets/new");
+    await adaPage.getByRole("link", { name: "New bet" }).click();
+    await adaPage.waitForURL("/bets/new");
     await adaPage.getByLabel("The question").fill(question);
     await adaPage.getByRole("button", { name: "Continue" }).click();
     await adaPage.getByLabel("Resolves").fill("2027-03-31T23:59");
     await adaPage.getByLabel("Season tag").selectOption("");
-    await expect(adaPage.getByText("Long-term", { exact: true })).toBeVisible();
+    await expect(adaPage.locator("span.font-semibold", { hasText: "Long-term" })).toBeVisible();
     await adaPage.screenshot({ path: `${shots}/e2e-01-long-term.png` });
     await adaPage.getByRole("button", { name: "Continue" }).click();
     await adaPage.locator("fieldset").getByRole("button", { name: "Yes" }).click();
@@ -102,7 +103,14 @@ test("friends league with no season", async ({ browser }) => {
     await expect(joined.fran.page.getByText("judge_accepted")).toBeVisible();
     await expect(joined.fran.page.getByRole("button", { name: "Accept judge seat" })).toHaveCount(0);
 
-    await stake(joined.blair.page, betUrl, "Yes", "80");
+    await joined.blair.page.goto("/");
+    const card = joined.blair.page.locator("article", { hasText: question });
+    await card.getByRole("button", { name: "Bet" }).click();
+    const sheet = joined.blair.page.getByRole("dialog", { name: "Bet" });
+    await sheet.getByRole("button", { name: "Yes", exact: true }).click();
+    await sheet.getByLabel("Custom amount").fill("80");
+    await sheet.getByRole("button", { name: "Place stake" }).click();
+    await expect(joined.blair.page.getByText("Stake posted")).toBeVisible();
     await stake(joined.cam.page, betUrl, "Yes", "40");
     await raise(joined.cam.page, "20");
     await stake(joined.dee.page, betUrl, "No", "50");

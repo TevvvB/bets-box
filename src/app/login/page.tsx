@@ -3,7 +3,7 @@ import { redirect } from "next/navigation";
 import { Suspense } from "react";
 import { GoogleSignIn } from "@/components/google-sign-in";
 import { RenameForm } from "@/components/rename-form";
-import { oauthErrorMessage } from "@/domain/google-auth";
+import { oauthErrorMessage, safeNextPath } from "@/domain/google-auth";
 import { isDevAuthEnabled } from "@/lib/env";
 import { getViewer } from "@/server/session";
 
@@ -12,15 +12,15 @@ export const metadata = { title: "Sign in" };
 export default function LoginPage({
   searchParams,
 }: {
-  searchParams: Promise<{ error?: string; name?: string; notice?: string }>;
+  searchParams: Promise<{ error?: string; name?: string; notice?: string; next?: string }>;
 }) {
   return (
     <main className="mx-auto grid w-full max-w-5xl gap-8 px-4 py-10 md:grid-cols-2 md:items-center">
       <div>
-        <p className="font-mono text-xs uppercase tracking-[0.18em] text-muted">Sign in</p>
-        <h1 className="mt-2 text-4xl font-semibold tracking-tight">Sign in with Google.</h1>
+        <p className="font-mono text-xs uppercase tracking-[0.18em] text-muted">Betting</p>
+        <h1 className="mt-2 text-4xl font-semibold tracking-tight">Continue with Google.</h1>
         <p className="mt-3 max-w-md text-sm leading-6 text-muted">
-          Friends join with the Google account they already use. The points never become money.
+          Google is how you get back to the bet. The points never become money.
         </p>
       </div>
       <section className="rounded-3xl border border-line bg-paper-2 p-6">
@@ -41,11 +41,12 @@ export default function LoginPage({
 async function LoginPanel({
   searchParams,
 }: {
-  searchParams: Promise<{ error?: string; name?: string; notice?: string }>;
+  searchParams: Promise<{ error?: string; name?: string; notice?: string; next?: string }>;
 }) {
-  const { error, name, notice } = await searchParams;
+  const { error, name, notice, next } = await searchParams;
+  const nextPath = safeNextPath(next);
   const viewer = name === "needed" ? await getViewer() : null;
-  if (viewer?.displayName?.trim()) redirect("/");
+  if (viewer?.displayName?.trim()) redirect(nextPath ?? "/");
   const initialError = error ? oauthErrorMessage(error) : undefined;
   return (
     <>
@@ -58,11 +59,11 @@ async function LoginPanel({
           <p className="mt-1 text-sm text-muted">
             Google didn&apos;t give a name the league can use, or that name is already taken.
           </p>
-          <RenameForm current="" redirectTo="/" />
+          <RenameForm current="" redirectTo={nextPath ?? "/"} />
         </div>
       ) : (
         <>
-          <GoogleSignIn initialError={initialError} />
+          <GoogleSignIn initialError={initialError} next={nextPath} />
         </>
       )}
     </>

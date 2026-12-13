@@ -36,3 +36,11 @@ export function needsDisplayNamePrompt(input: { hasDisplayName: boolean }): bool
 export function oauthErrorMessage(_code?: string | null): string {
   return "Google sign-in didn't finish. Try again.";
 }
+
+/** Only same-site paths. Blocks protocol-relative and off-site redirects. */
+export function safeNextPath(value: string | null | undefined): string | null {
+  if (!value) return null;
+  const path = value.trim();
+  if (!path.startsWith("/") || path.startsWith("//") || path.includes("://") || path.includes("\\")) return null;
+  return path;
+}
