@@ -27,14 +27,25 @@ export default function LoginPage({
         <Suspense fallback={<p className="text-sm text-muted">Loading sign-in…</p>}>
           <LoginPanel searchParams={searchParams} />
         </Suspense>
-        {isDevAuthEnabled() ? (
-          <p className="mt-4 text-sm">
-            <Link href="/dev-login" className="font-semibold text-no underline">Local dev sign-in</Link>
-            {" "}skips Google. It is not available in production.
-          </p>
-        ) : null}
+        {isDevAuthEnabled() ? <DevLoginLink searchParams={searchParams} /> : null}
       </section>
     </main>
+  );
+}
+
+async function DevLoginLink({
+  searchParams,
+}: {
+  searchParams: Promise<{ next?: string }>;
+}) {
+  const { next } = await searchParams;
+  const nextPath = safeNextPath(next);
+  const href = nextPath ? `/dev-login?next=${encodeURIComponent(nextPath)}` : "/dev-login";
+  return (
+    <p className="mt-4 text-sm">
+      <Link href={href} className="font-semibold text-no underline">Local dev sign-in</Link>
+      {" "}skips Google. It is not available in production.
+    </p>
   );
 }
 

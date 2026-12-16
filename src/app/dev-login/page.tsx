@@ -1,6 +1,8 @@
 import { notFound, redirect } from "next/navigation";
+import { connection } from "next/server";
 import { Suspense } from "react";
 import { devJoin, devSignIn } from "@/actions/bets";
+import { safeNextPath } from "@/domain/google-auth";
 import { isDevAuthEnabled } from "@/lib/env";
 import { loadMembers } from "@/server/board";
 
@@ -9,9 +11,8 @@ export const metadata = { title: "Local dev sign-in" };
 export default function DevLoginPage({
   searchParams,
 }: {
-  searchParams: Promise<{ code?: string; error?: string }>;
+  searchParams: Promise<{ code?: string; error?: string; next?: string }>;
 }) {
-  if (!isDevAuthEnabled()) notFound();
   return (
     <Suspense fallback={<main className="px-4 py-8">Loading local sign-in…</main>}>
       <DevLogin searchParams={searchParams} />
@@ -22,9 +23,12 @@ export default function DevLoginPage({
 async function DevLogin({
   searchParams,
 }: {
-  searchParams: Promise<{ code?: string; error?: string }>;
+  searchParams: Promise<{ code?: string; error?: string; next?: string }>;
 }) {
-  const { code, error } = await searchParams;
+  await connection();
+  if (!isDevAuthEnabled()) notFound();
+  const { code, error, next } = await searchParams;
+  const dest = safeNextPath(next) ?? "/";
   const people = await loadMembers();
   return (
     <main className="mx-auto flex w-full max-w-xl flex-col gap-6 px-4 py-8">
@@ -45,7 +49,7 @@ async function DevLogin({
                 action={async () => {
                   "use server";
                   await devSignIn(person.id);
-                  redirect("/");
+                  redirect(dest);
                 }}
               >
                 <button className="button button-quiet w-full" type="submit">
@@ -68,9 +72,14 @@ async function DevLogin({
               String(formData.get("name") ?? ""),
             );
             if (result.error) {
-              redirect(`/dev-login?code=${encodeURIComponent(String(formData.get("code") ?? ""))}&error=${encodeURIComponent(result.error)}`);
+              const back = new URLSearchParams();
+              const inviteCode = String(formData.get("code") ?? "");
+              if (inviteCode) back.set("code", inviteCode);
+              back.set("error", result.error);
+              if (dest !== "/") back.set("next", dest);
+              redirect(`/dev-login?${back.toString()}`);
             }
-            redirect("/");
+            redirect(dest);
           }}
         >
           <label className="field" htmlFor="code">

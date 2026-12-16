@@ -71,7 +71,7 @@ test("friends league with no season", async ({ browser }) => {
     const duringSwitch: string[] = [];
     const onRequest = (request: { url: () => string; headers: () => { [key: string]: string } }) => {
       const url = request.url();
-      if (url.includes("tab=") || url.includes("_rsc") || request.headers()["rsc"]) duringSwitch.push(url);
+      if (url.includes("tab=") || url.includes("period=")) duringSwitch.push(url);
     };
     blairPage.on("request", onRequest);
     await blairPage.getByRole("button", { name: "Hot" }).click();
