@@ -11,6 +11,11 @@ export function isDevAuthEnabled(): boolean {
   return process.env.NODE_ENV !== "production" || process.env.ALLOW_DEV_LOGIN === "1";
 }
 
+/** `/dev-login` and every path under it. Other paths that merely start with the same letters are left alone. */
+export function isDevLoginPath(pathname: string): boolean {
+  return pathname === "/dev-login" || pathname.startsWith("/dev-login/");
+}
+
 export function bootstrapAdminEmails(): string[] {
   return (process.env.BOOTSTRAP_ADMIN_EMAILS ?? "")
     .split(",")

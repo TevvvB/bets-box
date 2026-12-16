@@ -26,6 +26,7 @@ import {
   users,
   votes,
 } from "@/db/schema";
+import { isDevAuthEnabled } from "@/lib/env";
 import { cleanDisplayName } from "@/lib/names";
 import { advanceMarket, applyEvent } from "@/server/lifecycle";
 import { getViewer } from "@/server/session";
@@ -483,9 +484,12 @@ function stakeMessage(reason: string, cap: number): string {
   return "That stake isn't allowed.";
 }
 
+function assertDevSignInEnabled(): void {
+  if (!isDevAuthEnabled()) throw new Error("Dev sign-in is disabled.");
+}
+
 export async function devSignIn(userId: string): Promise<ActionState> {
-  const { isDevAuthEnabled } = await import("@/lib/env");
-  if (!isDevAuthEnabled()) return { error: "Dev sign-in is disabled in production." };
+  assertDevSignInEnabled();
   const { cookies } = await import("next/headers");
   const { DEV_USER_COOKIE, loadViewerById } = await import("@/server/session");
   const viewer = await loadViewerById(userId);
@@ -501,8 +505,7 @@ export async function devSignIn(userId: string): Promise<ActionState> {
 }
 
 export async function devJoin(inviteCode: string, email: string, displayName: string): Promise<ActionState> {
-  const { isDevAuthEnabled } = await import("@/lib/env");
-  if (!isDevAuthEnabled()) return { error: "Dev sign-in is disabled in production." };
+  assertDevSignInEnabled();
   const { z } = await import("zod");
   const parsed = z.email().safeParse(email.trim());
   if (!parsed.success) return { error: "Enter a valid email." };

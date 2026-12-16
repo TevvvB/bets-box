@@ -1,7 +1,18 @@
 import { createServerClient } from "@supabase/ssr";
 import { NextResponse, type NextRequest } from "next/server";
+import { isDevAuthEnabled, isDevLoginPath } from "@/lib/env";
 
 export async function proxy(request: NextRequest) {
+  if (isDevLoginPath(request.nextUrl.pathname) && !isDevAuthEnabled()) {
+    return new NextResponse("This page could not be found.", {
+      status: 404,
+      headers: {
+        "content-type": "text/plain; charset=utf-8",
+        "cache-control": "no-store",
+      },
+    });
+  }
+
   let response = NextResponse.next({ request });
   const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
   const key = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
